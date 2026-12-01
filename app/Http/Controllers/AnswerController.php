@@ -140,6 +140,15 @@ class AnswerController extends Controller
         Form $form
     ): RedirectResponse {
         $mergeService = app(\App\Services\FormMergeService::class);
+        if (Auth::user()?->hasRole('user')) {
+            $profile = UserProfile::query()->where('user_id', Auth::id())->firstOrFail();
+            abort_unless((int) $form->group_id === (int) $profile->group_id, 403);
+            $incomplete = app(SurveyController::class)->firstIncompleteForm($profile, $mergeService->root($form));
+            if ($incomplete) {
+                return redirect()->route('survey.show', $incomplete)
+                    ->with('error', 'Lengkapi form sebelumnya sebelum melanjutkan survei.');
+            }
+        }
         $forms = $mergeService->members($form);
 
         DB::transaction(function () use ($request, $forms): void {
@@ -761,7 +770,7 @@ class AnswerController extends Controller
     }
 
 
-    private function validateAnswers(
+    public function validateAnswers(
         Form $form,
         Collection $questions,
         Collection $activeRows,

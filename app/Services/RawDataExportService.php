@@ -12,6 +12,7 @@ use App\Models\UserProfile;
 use App\Models\Unit;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -134,10 +135,13 @@ class RawDataExportService
             ])
             ->orderBy('no_urut')->orderBy('id')->get();
         $formIds = $forms->pluck('id');
-        $answeredCompetitorsByForm = $this->answeredCompetitorsByForm($formIds);
+        $eligibleProfiles = $this->completedProfiles($activity, $group);
+        $eligibleUserIds = (clone $eligibleProfiles)->select('user_profiles.user_id');
+        $answeredCompetitorsByForm = $this->answeredCompetitorsByForm($formIds, $eligibleUserIds);
 
         $slotCounts = Answer::query()
             ->whereIn('form_id', $formIds)
+            ->whereIn('user_id', $eligibleUserIds)
             ->whereNotNull('subunit_id')
             ->selectRaw('user_id, COUNT(DISTINCT subunit_id) AS slot_count')
             ->groupBy('user_id');
@@ -174,14 +178,7 @@ class RawDataExportService
         $this->writeXlsxRow($sheet, 1, $formHeaders, true);
         $this->writeXlsxRow($sheet, 2, $headers, true);
 
-        $profileQuery = UserProfile::query()
-            ->where('activity_id', $activity->id)
-            ->where('group_id', $group->id)
-            ->whereHas('user', function ($query) use ($formIds): void {
-                $query->whereHas('role', fn ($roleQuery) => $roleQuery->whereRaw('LOWER(name) = ?', ['user']))
-                    ->whereHas('answers', fn ($answerQuery) => $answerQuery->whereIn('form_id', $formIds));
-            })
-            ->with(['user:id,username', 'unit:id,name']);
+        $profileQuery = $eligibleProfiles->with(['user:id,username', 'unit:id,name']);
 
         $rowNumber = 2;
         $profileNumber = 0;
@@ -309,15 +306,9 @@ class RawDataExportService
             ->get();
 
         $formIds = $forms->pluck('id');
-        $answeredCompetitorsByForm = $this->answeredCompetitorsByForm($formIds);
-        $profiles = UserProfile::query()
-            ->where('activity_id', $activity->id)
-            ->where('group_id', $group->id)
-            ->whereHas('user', function ($query) use ($formIds): void {
-                $query
-                    ->whereHas('role', fn ($roleQuery) => $roleQuery->whereRaw('LOWER(name) = ?', ['user']))
-                    ->whereHas('answers', fn ($answerQuery) => $answerQuery->whereIn('form_id', $formIds));
-            })
+        $eligibleProfiles = $this->completedProfiles($activity, $group);
+        $answeredCompetitorsByForm = $this->answeredCompetitorsByForm($formIds, (clone $eligibleProfiles)->select('user_profiles.user_id'));
+        $profiles = $eligibleProfiles
             ->with(['user:id,username', 'unit:id,name'])
             ->orderBy('user_id')
             ->get();
@@ -571,7 +562,21 @@ class RawDataExportService
         return $descriptors;
     }
 
-    private function answeredCompetitorsByForm(Collection $formIds): Collection
+    private function completedProfiles(Activity $activity, Group $group): Builder
+    {
+        return UserProfile::query()
+            ->where('activity_id', $activity->id)
+            ->where('group_id', $group->id)
+            ->whereHas('user', function (Builder $query) use ($activity, $group): void {
+                $query->whereHas('role', fn (Builder $role) => $role->whereRaw('LOWER(name) = ?', ['user']))
+                    ->whereHas('surveySession', fn (Builder $session) => $session
+                        ->where('status', 'completed')
+                        ->where('activity_id', $activity->id)
+                        ->where('group_id', $group->id));
+            });
+    }
+
+    private function answeredCompetitorsByForm(Collection $formIds, Builder $eligibleUserIds): Collection
     {
         if ($formIds->isEmpty()) {
             return collect();
@@ -579,6 +584,7 @@ class RawDataExportService
 
         $references = Answer::query()
             ->whereIn('form_id', $formIds)
+            ->whereIn('user_id', $eligibleUserIds)
             ->whereNotNull('competitor_id')
             ->select(['form_id', 'competitor_id'])
             ->distinct()

@@ -128,6 +128,8 @@ Route::get(
 
         Route::get('/master-tanda-tangan', [SignatoryController::class, 'index'])->name('admin.signatories.index');
         Route::post('/master-tanda-tangan', [SignatoryController::class, 'store'])->name('admin.signatories.store');
+        Route::put('/master-tanda-tangan/{signatory}', [SignatoryController::class, 'update'])->name('admin.signatories.update');
+        Route::delete('/master-tanda-tangan/{signatory}', [SignatoryController::class, 'destroy'])->name('admin.signatories.destroy');
         Route::get('/master-tanda-tangan/{signatory}/gambar/{type}', [SignatoryController::class, 'image'])->name('admin.signatories.image');
 
         Route::get('/operasional', [ActivityController::class, 'operationalIndex'])

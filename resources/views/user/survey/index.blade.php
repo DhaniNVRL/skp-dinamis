@@ -4,6 +4,9 @@
 @section('suppressGlobalValidationErrors', true)
 
 @section('content')
+    @if (session('error'))
+        <div role="alert" class="mb-5 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">{{ session('error') }}</div>
+    @endif
     @if (auth()->user()?->isSimulationAccount())
         <div class="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-800">
             <span class="font-semibold"><i class="fa-solid fa-person-chalkboard mr-2"></i>Mode Simulasi {{ ucfirst(strtolower(auth()->user()?->role?->name ?? 'Surveyor')) }}</span>

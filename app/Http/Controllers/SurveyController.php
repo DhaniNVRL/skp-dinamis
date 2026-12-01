@@ -83,6 +83,11 @@ class SurveyController extends Controller
                 ->with('error', 'Survei yang telah selesai tidak dapat dibuka kembali sebelum Admin melakukan Reset Account.');
         }
 
+        if (Auth::user()?->hasRole('user') && ($incomplete = $this->firstIncompleteForm($profile, $form))) {
+            return redirect()->route('survey.show', $incomplete)
+                ->with('error', 'Lengkapi form sebelumnya sebelum melanjutkan survei.');
+        }
+
         $branching = app(\App\Services\SurveyBranchingService::class);
         $mergedForms = $mergeService->members($form)
             ->reject(fn (Form $member) => $branching->shouldSkipForm($member, (int) Auth::id()))
@@ -223,6 +228,11 @@ class SurveyController extends Controller
                 ->with('error', 'Mulai survei sebelum menyelesaikannya.');
         }
 
+        if (Auth::user()?->hasRole('user') && ($incomplete = $this->firstIncompleteForm($profile))) {
+            return redirect()->route('survey.show', $incomplete)
+                ->with('error', 'Masih ada pertanyaan yang belum lengkap. Silakan lengkapi form ini sebelum submit.');
+        }
+
         $lastForm = Form::where('group_id', $profile->group_id)
             ->orderByDesc('no_urut')
             ->orderByDesc('id')
@@ -275,6 +285,17 @@ class SurveyController extends Controller
                         'finish',
                         'Terima kasih, nilai sudah terinput.'
                     );
+            }
+
+            if (Auth::user()?->hasRole('user')) {
+                $profile = $this->completeProfile();
+                abort_unless((int) $session->activity_id === (int) $profile->activity_id
+                    && (int) $session->group_id === (int) $profile->group_id
+                    && (int) $session->unit_id === (int) $profile->unit_id, 409, 'Profil survei berubah. Mulai ulang survei sebelum submit.');
+                if ($incomplete = $this->firstIncompleteForm($profile)) {
+                    return redirect()->route('survey.show', $incomplete)
+                        ->with('error', 'Masih ada pertanyaan yang belum lengkap. Silakan lengkapi form ini sebelum submit.');
+                }
             }
 
             // Selesaikan survei.
@@ -333,141 +354,76 @@ class SurveyController extends Controller
         return Auth::user()?->isSimulationAccount() ?? false;
     }
 
-    private function firstIncompleteForm(UserProfile $profile): ?Form
+    public function firstIncompleteForm(UserProfile $profile, ?Form $stopBefore = null): ?Form
     {
-        $forms = Form::query()
-            ->where('group_id', $profile->group_id)
-            ->with([
-                'questions:id,form_id,no_header,no,questiontype_id,comparison_enabled,comparison_prompt,comparison_options',
-                'questions.questiontype:id,name',
-                'questions.options:id,question_id,answer_text',
-            ])
-            ->orderBy('no_urut')
-            ->orderBy('id')
-            ->get();
-
-        $subunitIds = SubUnit::query()
-            ->where('unit_id', $profile->unit_id)
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id);
-
-        $activeRows = SubUnitQuestion::query()
-            ->whereIn('form_id', $forms->pluck('id'))
-            ->whereIn('subunit_id', $subunitIds)
-            ->get(['form_id', 'question_id', 'subunit_id'])
-            ->groupBy('form_id');
-
-        $competitorIds = app(UnitCompetitorVisibilityService::class)
-            ->filterForUnit(
-                Competitor::query()
-                    ->where('group_id', $profile->group_id)
-                    ->get(),
-                $profile->unit_id ? (int) $profile->unit_id : null
-            )
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id);
-
-        $answerKeys = Answer::query()
-            ->where('user_id', Auth::id())
-            ->whereIn('form_id', $forms->pluck('id'))
-            ->get(['form_id', 'question_id', 'subunit_id', 'competitor_id', 'answer'])
-            ->filter(fn (Answer $answer) => $this->hasMeaningfulValue($answer->answer))
-            ->mapWithKeys(fn (Answer $answer) => [
-                $this->answerKey(
-                    $answer->form_id,
-                    $answer->question_id,
-                    $answer->subunit_id,
-                    $answer->competitor_id
-                ) => true,
-            ]);
-
+        $forms = Form::query()->where('group_id', $profile->group_id)
+            ->with(['questions', 'questions.questiontype', 'questions.options'])
+            ->orderBy('no_urut')->orderBy('id')->get();
+        $subunitIds = SubUnit::query()->where('unit_id', $profile->unit_id)->pluck('id');
+        $activeRows = SubUnitQuestion::query()->whereIn('form_id', $forms->pluck('id'))
+            ->whereIn('subunit_id', $subunitIds)->get()->groupBy('form_id');
+        $answers = Answer::query()->where('user_id', Auth::id())->whereIn('form_id', $forms->pluck('id'))
+            ->get()->groupBy('form_id');
+        $competitorIds = app(UnitCompetitorVisibilityService::class)->filterForUnit(
+            Competitor::query()->where('group_id', $profile->group_id)->get(),
+            $profile->unit_id ? (int) $profile->unit_id : null
+        )->pluck('id')->map(fn ($id) => (int) $id);
         $branching = app(\App\Services\SurveyBranchingService::class);
+        $merge = app(\App\Services\FormMergeService::class);
+        $validator = app(AnswerController::class);
 
-        foreach ($forms as $form) {
-            if ((int) $form->formtype_id === self::DESCRIPTION_TYPE
-                || $branching->shouldSkipForm($form, (int) Auth::id())) {
-                continue;
-            }
+        foreach ($merge->pages($forms) as $page) {
+            if ($stopBefore && $page->is($stopBefore)) break;
+            $members = $forms->filter(fn (Form $candidate) => $candidate->is($page)
+                || (int) $candidate->merge_parent_id === (int) $page->id);
+            foreach ($members as $form) {
+                if ((int) $form->formtype_id === self::DESCRIPTION_TYPE
+                    || $branching->shouldSkipForm($form, (int) Auth::id())) continue;
 
-            $rows = $activeRows->get($form->id, collect());
-            $activeQuestionIds = $rows->pluck('question_id')->map(fn ($id) => (int) $id)->unique();
-
-            $questions = $form->questions
-                ->whereIn('id', $activeQuestionIds)
-                ->reject(fn ($question) => $this->isTitleQuestion($form, $question));
-
-            if ((int) $form->formtype_id === 1) {
-                $savedPayloads = Answer::query()
-                    ->where('user_id', Auth::id())
-                    ->where('form_id', $form->id)
-                    ->get()
-                    ->mapWithKeys(fn (Answer $answer) => [
-                        $answer->question_id => is_array($answer->answer)
-                            ? $answer->answer
-                            : ['value' => $answer->answer],
-                    ])
-                    ->all();
-                $hiddenIds = $branching->hiddenQuestionIds($form, $savedPayloads);
-                $questions = $questions->reject(
-                    fn ($question) => $hiddenIds->contains((int) $question->id)
-                );
-            }
-
-            foreach ($questions as $question) {
-                if (in_array((int) $form->formtype_id, self::PER_SUBUNIT_TYPES, true)) {
-                    $targets = $rows
-                        ->where('question_id', $question->id)
-                        ->pluck('subunit_id')
-                        ->map(fn ($id) => (int) $id)
-                        ->unique();
-
-                    foreach ($targets as $subunitId) {
-                        if (! $answerKeys->has($this->answerKey($form->id, $question->id, $subunitId, null))) {
-                            return $form;
-                        }
+                $rows = $activeRows->get($form->id, collect());
+                $questions = $form->questions->whereIn('id', $rows->pluck('question_id')->unique())
+                    ->reject(fn ($question) => $this->isTitleQuestion($form, $question))->values();
+                if ($questions->isEmpty()) continue;
+                $saved = $answers->get($form->id, collect());
+                $payloads = [];
+                foreach ($saved as $answer) {
+                    $payload = is_array($answer->answer) ? $answer->answer : ['value' => $answer->answer];
+                    if (in_array((int) $form->formtype_id, [6, 7], true)) {
+                        $payload = ['value' => collect($payload)->map(fn ($rank) => [
+                            'option_id' => data_get($rank, 'option_id', data_get($rank, 'value')),
+                            'child' => data_get($rank, 'child'),
+                        ])->all()];
                     }
-
-                    continue;
+                    if (in_array((int) $form->formtype_id, self::PER_SUBUNIT_TYPES, true)) {
+                        $payloads[$answer->question_id][$answer->subunit_id] = $payload;
+                    } elseif (in_array((int) $form->formtype_id, self::COMPETITOR_TYPES, true) && $answer->competitor_id) {
+                        $payloads[$answer->question_id][$answer->competitor_id] = $payload;
+                    } else {
+                        $payloads[$answer->question_id] = $payload;
+                    }
                 }
+
+                $hiddenIds = $branching->hiddenQuestionIds($form, $payloads);
+                $questions = $questions->reject(fn ($question) => $hiddenIds->contains((int) $question->id))->values();
+                if ($questions->isEmpty()) continue;
 
                 if ((int) $form->formtype_id === 14) {
-                    $respondentCompetitorIds = RespondentCompetitor::query()
-                        ->where('user_id', Auth::id())
-                        ->where('form_id', $form->id)
-                        ->pluck('id');
-
-                    if ($respondentCompetitorIds->isEmpty()) {
-                        return $form;
-                    }
-
-                    foreach ($respondentCompetitorIds as $respondentCompetitorId) {
-                        $saved = Answer::query()
-                            ->where('user_id', Auth::id())
-                            ->where('form_id', $form->id)
-                            ->where('question_id', $question->id)
-                            ->where('respondent_competitor_id', $respondentCompetitorId)
-                            ->get()
-                            ->contains(fn (Answer $answer) => $this->hasMeaningfulValue($answer->answer));
-                        if (! $saved) {
-                            return $form;
+                    $competitors = RespondentCompetitor::query()->where('user_id', Auth::id())->where('form_id', $form->id)->get();
+                    if ($competitors->isEmpty()) return $page;
+                    foreach ($competitors as $competitor) {
+                        if (blank($competitor->name)) return $page;
+                        foreach ($questions as $question) {
+                            $answer = $saved->first(fn (Answer $item) => (int) $item->question_id === (int) $question->id
+                                && (int) $item->respondent_competitor_id === (int) $competitor->id);
+                            $value = is_array($answer?->answer) ? data_get($answer->answer, 'value') : $answer?->answer;
+                            if (! in_array((string) $value, ['0', '1', '2', '3', '4', '5', '6', '7'], true)) return $page;
                         }
                     }
-
-                    continue;
-                }
-                if (in_array((int) $form->formtype_id, self::COMPETITOR_TYPES, true)) {
-                    foreach ($competitorIds as $competitorId) {
-                        if (! $answerKeys->has($this->answerKey($form->id, $question->id, null, $competitorId))) {
-                            return $form;
-                        }
-                    }
-
                     continue;
                 }
 
-                if (! $answerKeys->has($this->answerKey($form->id, $question->id, null, null))) {
-                    return $form;
-                }
+                $questions->each(fn ($question) => $question->setRelation('form', $form));
+                if ($validator->validateAnswers($form, $questions, $rows, $competitorIds, $payloads) !== []) return $page;
             }
         }
 
@@ -483,37 +439,5 @@ class SurveyController extends Controller
             );
     }
 
-    private function answerKey(
-        int $formId,
-        int $questionId,
-        ?int $subunitId,
-        ?int $competitorId
-    ): string {
-        return implode(':', [
-            $formId,
-            $questionId,
-            $subunitId ?? 0,
-            $competitorId ?? 0,
-        ]);
-    }
-
-    private function hasMeaningfulValue($value): bool
-    {
-        if (is_array($value)) {
-            foreach ($value as $item) {
-                if ($this->hasMeaningfulValue($item)) {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        return $value === 0
-            || $value === '0'
-            || $value === false
-            || (is_string($value) && trim($value) !== '')
-            || (is_numeric($value) && $value !== '');
-    }
 }
 
