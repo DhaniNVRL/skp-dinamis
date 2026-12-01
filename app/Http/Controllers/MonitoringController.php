@@ -465,12 +465,6 @@ class MonitoringController extends Controller
             ? (int) $monitoringProfile->unit_id
             : null;
 
-        if ($isSurveyor && (!$lockedGroupId || !$lockedUnitId)) {
-            return redirect()
-                ->route('profile.edit')
-                ->with('warning', 'Lengkapi Activity, Group, dan Unit sebelum membuka Dashboard Monitoring.');
-        }
-
         // Validasi Filter
         // activity_id SENGAJA tidak ada.
         // Monitoring tidak boleh memilih Activity sendiri.
@@ -479,7 +473,7 @@ class MonitoringController extends Controller
             ->where('activity_id', $activityId)
             ->pluck('id');
 
-        $filters = $request->validate([
+        $rules = [
             'username' => [
                 'nullable',
                 'string',
@@ -489,17 +483,13 @@ class MonitoringController extends Controller
             'group_id' => [
                 'nullable',
                 'integer',
-                $isSurveyor
-                    ? Rule::in([$lockedGroupId])
-                    : Rule::exists('groups', 'id')->where('activity_id', $activityId),
+                Rule::exists('groups', 'id')->where('activity_id', $activityId),
             ],
 
             'unit_id' => [
                 'nullable',
                 'integer',
-                $isSurveyor
-                    ? Rule::in([$lockedUnitId])
-                    : Rule::exists('units', 'id')->whereIn('group_id', $activityGroupIds->all()),
+                Rule::exists('units', 'id')->whereIn('group_id', $activityGroupIds->all()),
             ],
 
             'status' => [
@@ -516,12 +506,52 @@ class MonitoringController extends Controller
                 'nullable',
                 Rule::in(['asc', 'desc']),
             ],
-        ]);
+        ];
+        if ($isSurveyor) {
+            $rules['group_ids'] = ['nullable', 'array'];
+            $rules['group_ids.*'] = ['integer', 'distinct', Rule::exists('groups', 'id')->where('activity_id', $activityId)];
+            $rules['unit_ids'] = ['nullable', 'array'];
+            $rules['unit_ids.*'] = ['integer', 'distinct', Rule::exists('units', 'id')->whereIn('group_id', $activityGroupIds->all())];
+            $rules['filter_rows'] = ['nullable', 'array', 'max:100'];
+            $rules['filter_rows.*.group_id'] = ['nullable', 'integer', Rule::exists('groups', 'id')->where('activity_id', $activityId)];
+            $rules['filter_rows.*.unit_ids'] = ['nullable', 'array'];
+            $rules['filter_rows.*.unit_ids.*'] = ['integer', Rule::exists('units', 'id')->whereIn('group_id', $activityGroupIds->all())];
+        }
+        $filters = $request->validate($rules);
+
+        if (!empty($filters['group_id']) && !empty($filters['unit_id'])
+            && !Unit::query()->whereKey($filters['unit_id'])->where('group_id', $filters['group_id'])->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['unit_id' => 'Unit tidak sesuai dengan group yang dipilih.']);
+        }
 
         if ($isSurveyor) {
-            $filters['group_id'] = $lockedGroupId;
-            $filters['unit_id'] = $lockedUnitId;
+            $filters['group_ids'] = $filters['group_ids'] ?? (empty($filters['group_id']) ? [] : [$filters['group_id']]);
+            $filters['unit_ids'] = $filters['unit_ids'] ?? (empty($filters['unit_id']) ? [] : [$filters['unit_id']]);
+            unset($filters['group_id'], $filters['unit_id']);
+            if ($filters['group_ids'] && $filters['unit_ids'] && Unit::query()
+                ->whereIn('id', $filters['unit_ids'])->whereNotIn('group_id', $filters['group_ids'])->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['unit_ids' => 'Unit harus termasuk dalam Group yang dipilih.']);
+            }
+            if (array_key_exists('filter_rows', $filters)) {
+                $rows = [];
+                foreach ($filters['filter_rows'] ?? [] as $index => $row) {
+                    $group = $row['group_id'] ?? null;
+                    $unitIds = array_values(array_unique($row['unit_ids'] ?? []));
+                    if (!$group && $unitIds) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(["filter_rows.$index.group_id" => 'Pilih Group untuk setiap Unit yang dipilih.']);
+                    }
+                    if ($group && $unitIds && Unit::query()->whereIn('id', $unitIds)->where('group_id', '!=', $group)->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(["filter_rows.$index.unit_ids" => 'Unit harus termasuk dalam Group pada baris yang sama.']);
+                    }
+                    if ($group) $rows[] = ['group_id' => $group, 'unit_ids' => $unitIds];
+                }
+                $filters['filter_rows'] = $rows;
+                unset($filters['group_ids'], $filters['unit_ids']);
+            }
         }
+
+        $hasAppliedFilter = !$isSurveyor || ($request->query('filter_applied') === '1'
+            && collect(['username', 'group_ids', 'unit_ids', 'filter_rows'])->contains(fn ($key) => filled($filters[$key] ?? null)));
 
         // Query Dasar Responden
 
@@ -529,6 +559,9 @@ class MonitoringController extends Controller
             $filters,
             $activityId
         );
+        if (!$hasAppliedFilter) {
+            $baseQuery->whereRaw('1 = 0');
+        }
 
         // Total Responden
 
@@ -729,10 +762,6 @@ class MonitoringController extends Controller
                 'activity_id',
                 $activityId
             )
-            ->when(
-                $isSurveyor,
-                fn (Builder $query) => $query->where('id', $lockedGroupId)
-            )
             ->orderBy('name')
             ->get();
 
@@ -753,10 +782,6 @@ class MonitoringController extends Controller
                         $activityId
                     );
                 }
-            )
-            ->when(
-                $isSurveyor,
-                fn (Builder $query) => $query->where('id', $lockedUnitId)
             )
             ->orderBy('name')
             ->get();
@@ -781,7 +806,10 @@ class MonitoringController extends Controller
                 'completionPercentage',
                 'filters',
                 'dashboardRoute',
-                'isSurveyor'
+                'isSurveyor',
+                'hasAppliedFilter',
+                'lockedGroupId',
+                'lockedUnitId'
             )
         );
     }
@@ -1088,6 +1116,17 @@ class MonitoringController extends Controller
                     $id
                 )
             )
+            ->when($filters['group_ids'] ?? [], fn (Builder $query, array $ids) => $query->whereIn('group_id', $ids))
+            ->when($filters['filter_rows'] ?? [], function (Builder $query, array $rows) {
+                $query->where(function (Builder $combined) use ($rows) {
+                    foreach ($rows as $row) {
+                        $combined->orWhere(function (Builder $part) use ($row) {
+                            $part->where('group_id', $row['group_id']);
+                            if ($row['unit_ids']) $part->whereIn('unit_id', $row['unit_ids']);
+                        });
+                    }
+                });
+            })
 
             // Unit
 
@@ -1100,7 +1139,8 @@ class MonitoringController extends Controller
                     'unit_id',
                     $id
                 )
-            );
+            )
+            ->when($filters['unit_ids'] ?? [], fn (Builder $query, array $ids) => $query->whereIn('unit_id', $ids));
     }
 
 

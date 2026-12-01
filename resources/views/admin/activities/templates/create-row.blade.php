@@ -37,13 +37,15 @@
                 name="description[]"
                 required
                 autocomplete="off"
-                placeholder="Masukkan deskripsi Activity"
+                placeholder="Masukkan pekerjaan"
                 class="w-full rounded-lg border border-gray-300 px-3 py-2
                        focus:outline-none focus:ring-2 focus:ring-green-500"
             >
 
         </td>
 
+
+        <td class="border-r border-gray-200 p-3"><input type="text" name="company_name[]" maxlength="255" placeholder="Nama Perusahaan" class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"></td>
 
         {{-- ACTION --}}
         <td class="p-3 text-center">

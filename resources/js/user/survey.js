@@ -40,6 +40,7 @@
         let retryTimer = null;
         let sequence = 0;
         let submitting = false;
+        let surveyClosed = false;
         const csrfToken = form.querySelector('input[name="_token"]')?.value || "";
 
         const fields = () => Array.from(new FormData(form).entries())
@@ -67,7 +68,7 @@
         };
 
         const save = async () => {
-            if (!dirty || saving) return;
+            if (!dirty || saving || surveyClosed) return;
 
             dirty = false;
             saving = true;
@@ -86,11 +87,17 @@
                     body: JSON.stringify({ fields: fields() }),
                 });
 
+                if (response.status === 423) {
+                    surveyClosed = true;
+                    dirty = true;
+                    setStatus('error', 'Survei sudah ditutup. Jawaban yang belum tersimpan tidak dapat dikirim; salin isian Anda.');
+                    return;
+                }
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
                 if (currentSequence === sequence) {
                     setStatus("saved", "Jawaban tersimpan");
-                    window.setTimeout(() => status.classList.add("hidden"), 1800);
+                    window.setTimeout(() => { if (!surveyClosed) status.classList.add("hidden"); }, 1800);
                 }
             } catch (_) {
                 dirty = true;
@@ -104,7 +111,7 @@
                 retryTimer = window.setTimeout(save, 3000);
             } finally {
                 saving = false;
-                if (dirty && navigator.onLine) {
+                if (dirty && navigator.onLine && !surveyClosed) {
                     window.clearTimeout(retryTimer);
                     retryTimer = window.setTimeout(save, 500);
                 }
@@ -112,7 +119,7 @@
         };
 
         const queueSave = (delay = 0) => {
-            if (!restored) return;
+            if (!restored || surveyClosed) return;
             dirty = true;
             window.clearTimeout(inputTimer);
             inputTimer = window.setTimeout(save, delay);
@@ -169,6 +176,14 @@
             queueSave(800);
         });
 
+        form.addEventListener('submit', (event) => {
+            if (surveyClosed) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                setStatus('error', 'Survei sudah ditutup. Jawaban yang belum tersimpan tidak dapat dikirim; salin isian Anda.');
+            }
+        }, true);
+
         form.addEventListener("submit", () => {
             submitting = true;
             dirty = false;
@@ -179,7 +194,12 @@
             if (dirty) save();
         });
 
-        window.addEventListener("beforeunload", () => {
+        window.addEventListener("beforeunload", (event) => {
+            if (surveyClosed && dirty) {
+                event.preventDefault();
+                event.returnValue = '';
+                return;
+            }
             if (submitting || (!dirty && !saving)) return;
             fetch(endpoint, {
                 method: "POST",

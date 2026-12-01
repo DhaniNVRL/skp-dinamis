@@ -366,21 +366,7 @@ class SubUnitController extends Controller
         $subunit = SubUnit::findOrFail($id);
         $unitId = $subunit->unit_id;
 
-        if (Answer::query()->where('subunit_id', $subunit->id)->exists()) {
-            return $this->redirectToSubUnit(
-                $unitId,
-                'error',
-                'Sub Unit tidak dapat dihapus karena memiliki jawaban responden.'
-            );
-        }
-
-        DB::transaction(function () use ($subunit) {
-            SubUnitQuestion::query()
-                ->where('subunit_id', $subunit->id)
-                ->delete();
-
-            $subunit->delete();
-        });
+        app(\App\Services\SurveyHierarchyDeletion::class)->subunits([(int) $subunit->id]);
 
         return $this->redirectToSubUnit(
             $unitId,
@@ -451,18 +437,7 @@ class SubUnitController extends Controller
             );
         }
 
-        DB::transaction(function () use (
-            $subunitIds,
-            $subunits
-        ) {
-            SubUnitQuestion::query()
-                ->whereIn('subunit_id', $subunitIds)
-                ->delete();
-
-            foreach ($subunits as $subunit) {
-                $subunit->delete();
-            }
-        });
+        app(\App\Services\SurveyHierarchyDeletion::class)->subunits($subunitIds->all());
 
         return $this->redirectToSubUnit(
             $validated['unit_id'],

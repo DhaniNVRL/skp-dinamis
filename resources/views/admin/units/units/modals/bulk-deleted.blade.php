@@ -59,7 +59,7 @@
                             </p>
 
                             <p class="mt-2 text-sm text-red-700">
-                                Data yang sudah dihapus tidak dapat dikembalikan.
+                                Sub Unit, hubungan pertanyaan, dokumen, jawaban, draft, dan progres terkait akan dihapus permanen. Pertanyaan bersama dan akun tetap ada; Unit pengguna dikosongkan. Pastikan sudah ada backup.
                             </p>
                         </div>
                     </div>

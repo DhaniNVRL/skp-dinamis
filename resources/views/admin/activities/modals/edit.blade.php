@@ -79,20 +79,21 @@
                         for="edit_activity_description"
                         class="mb-2 block text-sm font-medium text-gray-700"
                     >
-                        Deskripsi
+                        Pekerjaan
                     </label>
 
                     <textarea
                         name="description"
                         id="edit_activity_description"
                         rows="4"
-                        placeholder="Deskripsi activity"
+                        placeholder="Masukkan pekerjaan"
                         class="w-full rounded-lg border border-gray-300 px-3 py-2
                                focus:outline-none focus:ring-2 focus:ring-blue-500"
                     ></textarea>
 
                 </div>
 
+                <div><label for="edit_activity_company_name" class="mb-2 block text-sm font-medium text-gray-700">Nama Perusahaan</label><input type="text" name="company_name" id="edit_activity_company_name" maxlength="255" placeholder="Nama Perusahaan" class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
             </div>
 
 

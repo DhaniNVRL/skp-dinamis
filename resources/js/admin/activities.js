@@ -43,6 +43,7 @@ document.addEventListener("click", function (e) {
     idInput.value = id ?? "";
     nameInput.value = name ?? "";
     descriptionInput.value = description ?? "";
+    document.getElementById("edit_activity_company_name").value = button.dataset.companyName ?? "";
 
     form.action = action ?? "";
 

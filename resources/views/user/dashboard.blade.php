@@ -17,6 +17,7 @@
     $status = $surveySession?->status ?? 'not_started';
     $surveyLocked = $status === 'completed'
         && ($user?->hasRole('user') || $isSimulationAccount);
+    $activitySurveyClosed = $user?->hasRole('user') && $profile?->activity && !$profile->activity->survey_open;
 
     $statusLabel = match ($status) {
         'in_progress' => 'Sedang Berjalan',
@@ -257,7 +258,9 @@
                         {{ $isSimulationAccount
                             ? 'Simulasi telah selesai dan dikunci sampai Admin melakukan Reset Account.'
                             : 'Pengisian survei telah selesai dan dikunci.' }}
-                    </p>                @elseif ($status === 'in_progress')
+                    </p>                @elseif ($activitySurveyClosed)
+                    <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700">Survei untuk activity ini sudah ditutup. Hubungi administrator jika membutuhkan informasi lebih lanjut.</p>
+                @elseif ($status === 'in_progress')
                     <a
                         href="{{ route('survey.index') }}"
                         class="inline-flex w-full items-center justify-center gap-2

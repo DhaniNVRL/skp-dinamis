@@ -49,8 +49,7 @@
 
                 <p class="text-sm text-gray-500">
                     Data yang sudah dihapus tidak dapat dikembalikan.
-                    Mapping pertanyaan yang terhubung dengan Sub Unit ini
-                    juga akan dihapus.
+                    Mapping pertanyaan, jawaban terkait, dan draft pada form terkait akan dihapus. Draft tersebut dapat memuat isian Sub Unit lain dalam form yang sama. Pertanyaan bersama tetap ada. Pastikan sudah ada backup.
                 </p>
             </div>
 

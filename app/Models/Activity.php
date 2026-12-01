@@ -6,11 +6,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Activity extends Model
 {
+    protected $casts = ['survey_open' => 'boolean'];
     protected $table = 'activities';
 
     protected $fillable = [
         'name',
         'description',
+        'company_name',
     ];
 
     public function groups()

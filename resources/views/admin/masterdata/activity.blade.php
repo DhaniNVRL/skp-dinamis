@@ -21,7 +21,8 @@
           <th class="py-2 px-4 border-b w-[50px] text-center">No</th>
           <th class="py-2 px-4 border-b w-[50px]">Activity ID</th>
           <th class="py-2 px-4 border-b w-[200px]">Activity Name</th>
-          <th class="py-2 px-4 border-b w-[400px]">Description</th>
+          <th class="py-2 px-4 border-b w-[400px]">Pekerjaan</th>
+          <th class="py-2 px-4 border-b">Nama Perusahaan</th>
           <th class="py-2 px-4 border-b w-[200px]">Update At</th>
         </tr>
       </thead>
@@ -32,6 +33,7 @@
           <td class="py-2 px-4 border-b">{{$activity->id}}</td>
           <td class="py-2 px-4 border-b">{{$activity->name}}</td>
           <td class="py-2 px-4 border-b ">{{$activity->description}}</td>
+          <td class="py-2 px-4 border-b ">{{$activity->company_name ?: '-'}}</td>
           <td class="py-2 px-4 border-b">{{$activity->updated_at}}</td>
         </tr>
         @endforeach

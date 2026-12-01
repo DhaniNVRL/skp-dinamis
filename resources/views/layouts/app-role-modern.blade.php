@@ -23,6 +23,7 @@
     $layoutProfile = $layoutUser?->profile;
     $profileComplete = $layoutProfile && filled($layoutProfile->activity_id) && filled($layoutProfile->group_id) && filled($layoutProfile->unit_id);
     $surveyLocked = ($layoutUser?->hasRole('user') || $isSurveyor) && $layoutUser?->surveySession?->status === 'completed';
+    $activitySurveyClosed = $layoutUser?->hasRole('user') && $layoutProfile?->activity && !$layoutProfile->activity->survey_open;
     $roleTitle = $isMonitoring ? 'Monitoring' : ($isSurveyor ? ucfirst(strtolower($layoutUser?->role?->name ?? 'Surveyor')).' · Akun Contoh' : 'Responden');
 @endphp
 <body class="min-h-screen bg-slate-50 text-slate-900" x-data="{ sidebarOpen:false, profileOpen:false }">
@@ -53,7 +54,10 @@
                     @endif
                 </div>
             </div>
-            @if(!$isMonitoring && $profileComplete && !$surveyLocked)
+            @if($canAccessSurveyorMonitoring)
+            <div class="mb-6"><p class="mb-2 px-3 text-[11px] font-bold uppercase tracking-[.18em] text-blue-200">Operasional</p><a href="{{ route('surveyor.operasional.index') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold {{ request()->routeIs('surveyor.operasional.*') ? 'bg-white/15 ring-1 ring-white/10' : 'hover:bg-white/10' }}"><span class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10"><i class="fa-solid fa-folder-open"></i></span>Berkas Operasional</a></div>
+            @endif
+            @if(!$isMonitoring && $profileComplete && !$surveyLocked && !$activitySurveyClosed)
             <div class="mb-6">
                 <p class="mb-2 px-3 text-[11px] font-bold uppercase tracking-[.18em] text-blue-200">Survei</p>
                 <a href="{{ route('survey.index') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold {{ request()->routeIs('survey.*') ? 'bg-white/15 ring-1 ring-white/10' : 'hover:bg-white/10' }}"><span class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10"><i class="fa-solid fa-clipboard-list"></i></span>Isi Survei</a>

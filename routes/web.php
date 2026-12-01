@@ -16,6 +16,8 @@ use App\Http\Controllers\MonitoringDashboardController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\RawDataController;
 use App\Http\Controllers\OptionController;
+use App\Http\Controllers\OperationalDocumentController;
+use App\Http\Controllers\SignatoryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuestionController;
 use App\Http\Controllers\QuestionTypeController;
@@ -71,6 +73,8 @@ Route::get(
     });
 
     Route::middleware('role:surveyor')->group(function () {
+        Route::get('/surveyor/operasional', [\App\Http\Controllers\SurveyorOperationalController::class, 'index'])->name('surveyor.operasional.index');
+        Route::get('/surveyor/operasional/unit/{unit}/ba/{mode}', [\App\Http\Controllers\SurveyorOperationalController::class, 'pdf'])->whereIn('mode', ['view', 'download'])->name('surveyor.operasional.pdf');
         Route::get(
             '/surveyor/dashboard',
             [MonitoringController::class, 'index']
@@ -111,6 +115,29 @@ Route::get(
     });
 
     Route::middleware('role:Admin')->group(function () {
+
+        Route::get('/apps-set/unlock', [\App\Http\Controllers\AppsSetController::class, 'show'])->name('admin.apps-set.unlock');
+        Route::post('/apps-set/unlock', [\App\Http\Controllers\AppsSetController::class, 'unlock'])->middleware('throttle:5,1')->name('admin.apps-set.unlock.submit');
+        Route::post('/apps-set/lock', [\App\Http\Controllers\AppsSetController::class, 'lock'])->name('admin.apps-set.lock');
+        Route::middleware('apps-set.unlocked')->group(function () {
+            Route::get('/database', [\App\Http\Controllers\DatabaseOverviewController::class, 'index'])->name('admin.database.index');
+            Route::post('/database/export', [\App\Http\Controllers\DatabaseOverviewController::class, 'export'])->middleware('throttle:2,1')->name('admin.database.export');
+            Route::get('/database/{table}', [\App\Http\Controllers\DatabaseOverviewController::class, 'show'])->name('admin.database.show');
+            Route::get('/apps-set/log', [\App\Http\Controllers\ApplicationLogController::class, 'index'])->name('admin.apps-set.log');
+        });
+
+        Route::get('/master-tanda-tangan', [SignatoryController::class, 'index'])->name('admin.signatories.index');
+        Route::post('/master-tanda-tangan', [SignatoryController::class, 'store'])->name('admin.signatories.store');
+        Route::get('/master-tanda-tangan/{signatory}/gambar/{type}', [SignatoryController::class, 'image'])->name('admin.signatories.image');
+
+        Route::get('/operasional', [ActivityController::class, 'operationalIndex'])
+            ->name('admin.operasional.index');
+        Route::get('/operasional/{activity}/dashboard', [ActivityController::class, 'operationalDashboard'])
+            ->name('admin.operasional.dashboard');
+        Route::get('/operasional/{activity}/dokumen/input', [OperationalDocumentController::class, 'bulk'])->name('admin.operasional.documents.bulk');
+        Route::post('/operasional/{activity}/dokumen', [OperationalDocumentController::class, 'store'])->name('admin.operasional.documents.store');
+        Route::get('/operasional/{activity}/unit/{unit}/ba-preview', [OperationalDocumentController::class, 'preview'])->name('admin.operasional.documents.preview');
+        Route::get('/operasional/{activity}/unit/{unit}/ba/{mode}', [OperationalDocumentController::class, 'pdf'])->whereIn('mode', ['view', 'download'])->name('admin.operasional.documents.pdf');
 
         Route::resource(
             'blocked-feedback-phrases',
@@ -220,6 +247,9 @@ Route::get(
 
             Route::put('/activities/{id}', 'update')
                 ->name('activities.update');
+
+            Route::patch('/activities/{activity}/survey-status', 'updateSurveyStatus')
+                ->name('activities.survey-status');
 
             Route::delete('/activities/{id}', 'destroy')
                 ->name('activities.destroy');
@@ -601,7 +631,7 @@ Route::delete('/groups/{group}/branch-rules/{rule}', [SurveyBranchRuleController
                 )->name('profile.units');
         });
 
-        Route::middleware('check.profile')->group(function () {
+        Route::middleware(['check.profile', 'survey.open'])->group(function () {
             Route::get(
                 '/user/survey',
                 [SurveyController::class, 'index']

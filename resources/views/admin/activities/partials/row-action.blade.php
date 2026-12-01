@@ -13,6 +13,7 @@
         data-id="{{ $activity->id }}"
         data-name="{{ $activity->name }}"
         data-description="{{ $activity->description }}"
+        data-company-name="{{ $activity->company_name }}"
         data-action="{{ route('activities.update', ['id' => $activity->id]) }}"
         class="text-amber-500 transition hover:text-amber-700"
         title="Edit Activity"

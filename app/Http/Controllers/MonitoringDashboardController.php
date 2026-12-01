@@ -23,6 +23,8 @@ class MonitoringDashboardController extends Controller
             'sort_by'        => ['nullable', 'in:username'],
             'sort_direction' => ['nullable', 'in:asc,desc'],
             'per_page'       => ['nullable', 'in:10,20,50,100,all'],
+            'data_order'     => ['nullable', 'in:newest,oldest'],
+            'submit_until'   => ['nullable', 'date_format:Y-m-d'],
         ]);
 
         // Query Dasar Responden
@@ -123,8 +125,15 @@ class MonitoringDashboardController extends Controller
 
         $sortDirection = $filters['sort_direction'] ?? 'asc';
 
-        $respondentsQuery
-            ->orderBy(
+        if (! empty($filters['data_order'])) {
+            $respondentsQuery->orderBy(
+                \App\Models\SurveySession::query()->select('finished_at')
+                    ->whereColumn('survey_sessions.user_id', 'user_profiles.user_id')
+                    ->orderByDesc('id')->limit(1),
+                $filters['data_order'] === 'newest' ? 'desc' : 'asc'
+            );
+        } else {
+            $respondentsQuery->orderBy(
                 \App\Models\User::query()
                     ->select('users.username')
                     ->whereColumn(
@@ -133,8 +142,9 @@ class MonitoringDashboardController extends Controller
                     )
                     ->limit(1),
                 $sortDirection
-            )
-            ->orderBy('user_profiles.id', 'asc');
+            );
+        }
+        $respondentsQuery->orderBy('user_profiles.id', 'asc');
 
         // Pagination
 
@@ -319,7 +329,17 @@ class MonitoringDashboardController extends Controller
             })
             ->when($filters['activity_id'] ?? null, fn (Builder $query, $id) => $query->where('activity_id', $id))
             ->when($filters['group_id'] ?? null, fn (Builder $query, $id) => $query->where('group_id', $id))
-            ->when($filters['unit_id'] ?? null, fn (Builder $query, $id) => $query->where('unit_id', $id));
+            ->when($filters['unit_id'] ?? null, fn (Builder $query, $id) => $query->where('unit_id', $id))
+            ->when(($filters['submit_until'] ?? null) || ($filters['data_order'] ?? null), function (Builder $query) use ($filters) {
+                $query->whereHas('user.surveySession', function (Builder $session) use ($filters) {
+                    $session->where('status', 'completed')->whereNotNull('finished_at');
+                    if (! empty($filters['submit_until'])) {
+                        $nextDay = \Carbon\Carbon::createFromFormat('!Y-m-d', $filters['submit_until'])->addDay()->format('Y-m-d');
+                        $session->where('finished_at', '>=', $filters['submit_until'])
+                            ->where('finished_at', '<', $nextDay);
+                    }
+                });
+            });
     }
 
     private function applyStatusFilter(Builder $query, ?string $status): void

@@ -22,6 +22,7 @@
             ?
 
         </p>
+        <p class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Sub Unit, hubungan pertanyaan, dokumen, jawaban, draft, dan progres terkait Unit ini akan dihapus permanen. Pertanyaan bersama dan akun pengguna tetap ada; Unit pengguna dikosongkan. Pastikan sudah ada backup.</p>
 
 
         <form

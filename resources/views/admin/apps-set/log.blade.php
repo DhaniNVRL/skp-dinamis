@@ -1,0 +1,14 @@
+@extends('admin.layouts.app-modern')
+
+@section('title', 'Log Aplikasi')
+
+@section('content')
+<div class="mx-auto max-w-[1600px] space-y-6">
+    <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"><div class="flex flex-wrap items-center justify-between gap-4"><div class="flex items-center gap-4"><span class="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><i class="fa-solid fa-file-lines text-xl"></i></span><div><h1 class="text-2xl font-bold text-slate-900">Log Aplikasi</h1><p class="mt-1 text-sm text-slate-500">Periksa catatan aplikasi Laravel secara baca-saja.</p></div></div>@include('admin.apps-set.partials.lock')</div></section>
+    <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <form method="GET" action="{{ route('admin.apps-set.log') }}" class="mt-5 flex flex-wrap items-end gap-3"><div class="min-w-[220px] flex-1"><label for="logFile" class="mb-2 block text-sm font-semibold text-slate-700">File Log</label><select id="logFile" name="file" @disabled(!$files) class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">@forelse ($files as $file)<option value="{{ $file['name'] }}" @selected($selected === $file['name'])>{{ $file['name'] }}</option>@empty<option value="">Belum ada file log</option>@endforelse</select></div><button type="submit" @disabled(!$files) class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"><i class="fa-solid fa-rotate-right"></i>Tampilkan / Refresh</button></form>
+        @if ($selected && isset($files[$selected]))<p class="mt-3 text-xs text-slate-500">{{ $selected }} · {{ number_format($files[$selected]['size'] / 1024, 1, ',', '.') }} KB @if($files[$selected]['modified']) · diperbarui {{ \Illuminate\Support\Carbon::createFromTimestamp($files[$selected]['modified'])->format('d-m-Y H:i:s') }} @endif</p>@endif
+    </section>
+    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4"><div><h2 class="font-bold text-slate-900">Log</h2><p class="mt-1 text-xs text-slate-500"></p></div></div><div class="p-5">@if ($logError)<div role="alert" class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{{ $logError }}</div>@elseif (!$selected)<div class="py-10 text-center text-sm text-slate-500">Belum ada file log Laravel yang tersedia.</div>@else @if ($log['truncated'])<p class="mb-3 text-xs text-amber-700"></p>@endif <pre class="max-h-[650px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-100">{{ $log['content'] !== '' ? $log['content'] : 'File log kosong.' }}</pre> @endif</div></section>
+</div>
+@endsection

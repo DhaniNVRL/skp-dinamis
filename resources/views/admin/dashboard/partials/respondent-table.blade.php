@@ -24,6 +24,7 @@
                                 href="{{ request()->fullUrlWithQuery([
                                     'sort_by' => 'username',
                                     'sort_direction' => 'desc',
+                                    'data_order' => null,
                                     'page' => 1,
                                 ]) }}"
                                 title="Username Z ke A"
@@ -40,6 +41,7 @@
                                 href="{{ request()->fullUrlWithQuery([
                                     'sort_by' => 'username',
                                     'sort_direction' => 'asc',
+                                    'data_order' => null,
                                     'page' => 1,
                                 ]) }}"
                                 title="Username A ke Z"
@@ -74,6 +76,7 @@
                 <th class="w-40 px-4 py-3 text-left text-xs font-semibold uppercase text-gray-600">
                     Status
                 </th>
+                <th class="min-w-[150px] px-4 py-3 text-left text-xs font-semibold uppercase text-gray-600">Tanggal Submit</th>
 
                 {{-- JAWABAN --}}
                 <th class="w-32 px-4 py-3 text-center text-xs font-semibold uppercase text-gray-600">
@@ -115,6 +118,7 @@
                             <i class="fa-solid {{ $statusIcon }}"></i>{{ $profile->monitoring_status_label }}
                         </span>
                     </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-sm text-gray-600">{{ $profile->monitoring_status === 'completed' ? ($profile->user?->surveySession?->finished_at?->format('d-m-Y H:i') ?? '-') : '-' }}</td>
                     <td class="px-4 py-3 text-center">
                         <span class="inline-flex min-w-[40px] justify-center rounded-lg bg-blue-50 px-2.5 py-1 text-sm font-semibold text-blue-700">{{ $profile->user?->answers_count ?? 0 }}</span>
                     </td>
@@ -128,7 +132,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="px-4 py-14 text-center text-sm text-gray-500"><i class="fa-regular fa-folder-open mb-2 block text-3xl text-gray-300"></i>Tidak ada responden sesuai filter.</td></tr>
+                <tr><td colspan="10" class="px-4 py-14 text-center text-sm text-gray-500"><i class="fa-regular fa-folder-open mb-2 block text-3xl text-gray-300"></i>Tidak ada responden sesuai filter.</td></tr>
             @endforelse
         </tbody>
     </table>

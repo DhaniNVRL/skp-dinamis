@@ -71,6 +71,7 @@
                         </td>
                         @if ($isSurveyor)
                             <td class="whitespace-nowrap px-5 py-4">
+                                @if ((int) $respondent->group_id === $lockedGroupId && (int) $respondent->unit_id === $lockedUnitId)
                                 <div class="flex items-center justify-center gap-2">
                                     <a href="{{ route('surveyor.respondent.profile', $respondent->user_id) }}" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-gray-50" title="Lihat Profil">
                                         <i class="fa-solid fa-user"></i><span>Profil</span>
@@ -79,12 +80,15 @@
                                         <i class="fa-solid fa-clipboard-list"></i><span>Jawaban</span>
                                     </a>
                                 </div>
+                                @else
+                                    <span class="block text-center text-xs text-gray-400">—</span>
+                                @endif
                             </td>
                         @endif
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $isSurveyor ? 8 : 7 }}" class="px-5 py-12 text-center text-gray-500">Tidak ada responden yang sesuai filter.</td>
+                        <td colspan="{{ $isSurveyor ? 8 : 7 }}" class="px-5 py-12 text-center text-gray-500">{{ $isSurveyor && !$hasAppliedFilter ? 'Pilih filter dan tekan Terapkan untuk menampilkan data responden.' : 'Tidak ada responden yang sesuai filter.' }}</td>
                     </tr>
                 @endforelse
             </tbody>

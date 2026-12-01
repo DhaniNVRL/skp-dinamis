@@ -1,58 +1,32 @@
 <section class="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-    <form method="GET" action="{{ route($dashboardRoute) }}" class="grid gap-4 {{ $isSurveyor ? 'lg:grid-cols-2' : 'lg:grid-cols-4' }}">
-        @if (!empty($filters['status']))
-            <input type="hidden" name="status" value="{{ $filters['status'] }}">
-        @endif
-        @if (!empty($filters['sort_by']))
-            <input type="hidden" name="sort_by" value="{{ $filters['sort_by'] }}">
-            <input type="hidden" name="sort_direction" value="{{ $filters['sort_direction'] ?? 'asc' }}">
-        @endif
-        <div>
-            <label for="monitoringUsername" class="mb-1 block text-sm font-medium text-gray-700">Username</label>
-            <input id="monitoringUsername" name="username" type="search" value="{{ $filters['username'] ?? '' }}"
-                   placeholder="Cari username..."
-                   class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:ring-blue-500">
-        </div>
-        @unless ($isSurveyor)
-
-        <div>
-            <label for="monitoringGroup" class="mb-1 block text-sm font-medium text-gray-700">Group</label>
-            <select id="monitoringGroup" name="group_id"
-                    class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:ring-blue-500">
-                <option value="">Semua Group</option>
-                @foreach ($groups as $group)
-                    <option value="{{ $group->id }}" @selected((string) ($filters['group_id'] ?? '') === (string) $group->id)>
-                        {{ $group->name }}
-                    </option>
-                @endforeach
-            </select>
-        </div>
-
-        <div>
-            <label for="monitoringUnit" class="mb-1 block text-sm font-medium text-gray-700">Unit</label>
-            <select id="monitoringUnit" name="unit_id"
-                    class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:ring-blue-500">
-                <option value="">Semua Unit</option>
-                @foreach ($units as $unit)
-                    <option value="{{ $unit->id }}" data-group-id="{{ $unit->group_id }}"
-                            @selected((string) ($filters['unit_id'] ?? '') === (string) $unit->id)>
-                        {{ $unit->name }}
-                    </option>
-                @endforeach
-            </select>
-        </div>
-        @endunless
-
-
-        <div class="flex items-end gap-2">
-            <a href="{{ route($dashboardRoute) }}"
-               class="inline-flex flex-1 justify-center rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                Reset
-            </a>
-            <button type="submit"
-                    class="inline-flex flex-1 justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-                Terapkan
-            </button>
-        </div>
-    </form>
+    @if ($errors->any())<div role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ $errors->first() }}</div>@endif
+    @if ($isSurveyor)
+        @php
+            $selectedGroups = collect($filters['group_ids'] ?? [])->map(fn ($id) => (string) $id);
+            $selectedUnits = collect($filters['unit_ids'] ?? [])->map(fn ($id) => (string) $id);
+            if (array_key_exists('filter_rows', $filters)) {
+                $selectedGroups = collect($filters['filter_rows'])->pluck('group_id')->map(fn ($id) => (string) $id)->unique();
+                $selectedUnits = collect($filters['filter_rows'])->flatMap(fn ($row) => $row['unit_ids'] ?? [])->map(fn ($id) => (string) $id)->unique();
+            }
+        @endphp
+        <p class="mb-4 text-sm text-slate-500">Pilih satu atau beberapa Group dan Unit, atau cari responden, lalu tekan Terapkan. Jika Unit tidak dipilih, semua Unit pada Group yang dipilih ditampilkan.</p>
+        <form method="GET" action="{{ route($dashboardRoute) }}" id="surveyorFilterForm" class="grid gap-4 lg:grid-cols-4">
+            <input type="hidden" name="filter_applied" value="1">
+            @if (!empty($filters['status']))<input type="hidden" name="status" value="{{ $filters['status'] }}">@endif
+            @if (!empty($filters['sort_by']))<input type="hidden" name="sort_by" value="{{ $filters['sort_by'] }}"><input type="hidden" name="sort_direction" value="{{ $filters['sort_direction'] ?? 'asc' }}">@endif
+            <div><label for="monitoringUsername" class="mb-1 block text-sm font-medium text-gray-700">Username</label><input id="monitoringUsername" name="username" type="search" value="{{ $filters['username'] ?? '' }}" placeholder="Cari username..." class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:ring-blue-500"></div>
+            <div><span class="mb-1 block text-sm font-medium text-gray-700">Group</span><details id="surveyorGroups" class="relative"><summary class="cursor-pointer list-none rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700"><span data-selection-summary>Semua Group</span><i class="fa-solid fa-chevron-down float-right mt-1 text-xs"></i></summary><div class="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white p-2 shadow-lg"><div class="sticky top-0 bg-white pb-2"><input type="search" data-picker-search aria-label="Cari Group" placeholder="Cari Group..." autocomplete="off" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"></div>@foreach ($groups as $group)<label class="flex cursor-pointer items-start gap-2 rounded px-2 py-2 text-sm hover:bg-blue-50"><input type="checkbox" name="group_ids[]" value="{{ $group->id }}" @checked($selectedGroups->contains((string) $group->id)) class="mt-0.5 rounded border-gray-300 text-blue-600"><span>{{ $group->name }}</span></label>@endforeach<p data-empty-groups hidden class="p-2 text-sm text-gray-500">Group tidak ditemukan.</p></div></details><p data-selected-group class="mt-2 text-xs text-blue-700"></p></div>
+            <div><span class="mb-1 block text-sm font-medium text-gray-700">Unit</span><details id="surveyorUnits" class="relative"><summary class="cursor-pointer list-none rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700"><span data-selection-summary>Semua Unit</span><i class="fa-solid fa-chevron-down float-right mt-1 text-xs"></i></summary><div class="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white p-2 shadow-lg"><div class="sticky top-0 bg-white pb-2"><input type="search" data-picker-search aria-label="Cari Unit" placeholder="Cari Unit..." autocomplete="off" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"></div>@foreach ($units as $unit)<label data-unit-group="{{ $unit->group_id }}" class="flex cursor-pointer items-start gap-2 rounded px-2 py-2 text-sm hover:bg-blue-50"><input type="checkbox" name="unit_ids[]" value="{{ $unit->id }}" @checked($selectedUnits->contains((string) $unit->id)) class="mt-0.5 rounded border-gray-300 text-blue-600"><span>{{ $unit->name }}</span></label>@endforeach<p data-empty-units hidden class="p-2 text-sm text-gray-500">Unit tidak ditemukan pada Group yang dipilih.</p></div></details><p data-selected-units class="mt-2 text-xs text-blue-700"></p></div>
+            <div class="flex items-start gap-2 pt-6"><a href="{{ route($dashboardRoute) }}" class="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-center text-sm font-semibold text-gray-700 hover:bg-gray-50">Reset</a><button type="submit" class="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Terapkan</button></div>
+        </form>
+    @else
+        <form method="GET" action="{{ route($dashboardRoute) }}" class="grid gap-4 lg:grid-cols-4">
+            @if (!empty($filters['status']))<input type="hidden" name="status" value="{{ $filters['status'] }}">@endif
+            @if (!empty($filters['sort_by']))<input type="hidden" name="sort_by" value="{{ $filters['sort_by'] }}"><input type="hidden" name="sort_direction" value="{{ $filters['sort_direction'] ?? 'asc' }}">@endif
+            <div><label for="monitoringUsername" class="mb-1 block text-sm font-medium text-gray-700">Username</label><input id="monitoringUsername" name="username" type="search" value="{{ $filters['username'] ?? '' }}" placeholder="Cari username..." class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></div>
+            <div><label for="monitoringGroup" class="mb-1 block text-sm font-medium text-gray-700">Group</label><select id="monitoringGroup" name="group_id" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm"><option value="">Semua Group</option>@foreach ($groups as $group)<option value="{{ $group->id }}" @selected((string) ($filters['group_id'] ?? '') === (string) $group->id)>{{ $group->name }}</option>@endforeach</select></div>
+            <div><label for="monitoringUnit" class="mb-1 block text-sm font-medium text-gray-700">Unit</label><select id="monitoringUnit" name="unit_id" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm"><option value="">Semua Unit</option>@foreach ($units as $unit)<option value="{{ $unit->id }}" data-group-id="{{ $unit->group_id }}" @selected((string) ($filters['unit_id'] ?? '') === (string) $unit->id)>{{ $unit->name }}</option>@endforeach</select></div>
+            <div class="flex items-end gap-2"><a href="{{ route($dashboardRoute) }}" class="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-center text-sm font-semibold text-gray-700">Reset</a><button type="submit" class="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">Terapkan</button></div>
+        </form>
+    @endif
 </section>

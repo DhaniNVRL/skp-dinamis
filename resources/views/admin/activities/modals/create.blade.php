@@ -69,12 +69,15 @@
                                 <th
                                     class="border-b border-r border-gray-200 px-4 py-3 text-left text-xs font-semibold uppercase text-gray-600"
                                 >
-                                    Deskripsi
+                                    Pekerjaan
                                 </th>
 
                                 <th
                                     class="w-20 border-b border-gray-200 px-4 py-3 text-center text-xs font-semibold uppercase text-gray-600"
                                 >
+                                    Nama Perusahaan
+                                </th>
+                                <th class="w-20 border-b border-gray-200 px-4 py-3 text-center text-xs font-semibold uppercase text-gray-600">
                                     Aksi
                                 </th>
 

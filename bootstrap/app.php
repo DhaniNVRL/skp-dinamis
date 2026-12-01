@@ -21,6 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'check.profile' => \App\Http\Middleware\CheckUserProfile::class,
+            'survey.open' => \App\Http\Middleware\EnsureRespondentSurveyOpen::class,
+            'apps-set.unlocked' => \App\Http\Middleware\EnsureAppsSetUnlocked::class,
             'role' => \App\Http\Middleware\RoleMiddleware::class,
         ]);
 
@@ -30,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'current_password',
             'password',
             'password_confirmation',
+            'backup_password',
+            'apps_set_password',
         ]);
 
         $exceptions->render(function (QueryException $exception, Request $request) {

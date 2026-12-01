@@ -17,7 +17,7 @@
     </style>
     @stack('styles')
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-900" x-data="{ sidebarOpen: false, profileOpen: false }">
+<body class="min-h-screen bg-slate-50 text-slate-900" x-data="{ sidebarOpen: false, profileOpen: false, appsSetOpen: false, appsSetTarget: '' }">
 <div class="min-h-screen lg:flex">
     <div x-cloak x-show="sidebarOpen" x-transition.opacity class="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" @click="sidebarOpen=false"></div>
     <aside class="fixed inset-y-0 left-0 z-50 flex w-[270px] -translate-x-full flex-col bg-gradient-to-b from-blue-900 via-blue-800 to-blue-950 text-white transition-transform duration-200 lg:translate-x-0" :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'">
@@ -31,8 +31,9 @@
                 ],
                 'Setting' => [
                     ['label'=>'Setting','icon'=>'fa-gear','href'=>'#'],
-                    ['label'=>'Raw Data','icon'=>'fa-file-chart-column','route'=>'admin.raw-data.index'],
+                    ['label'=>'Raw Data','icon'=>'fa-file-excel','route'=>'admin.raw-data.index'],
                     ['label'=>'General Setting','icon'=>'fa-gears','route'=>'admin.activity'],
+                    ['label'=>'Operasional','icon'=>'fa-clipboard-list','route'=>'admin.operasional.index'],
                 ],
                 'Master Data' => [
                     ['label'=>'Users','icon'=>'fa-users','route'=>'admin.datauser'],
@@ -45,9 +46,15 @@
                     ['label'=>'Form Type','icon'=>'fa-bars-staggered','route'=>'admin.formtype'],
                     ['label'=>'Question','icon'=>'fa-bars-staggered','route'=>'question.masterdata'],
                     ['label'=>'Question Types','icon'=>'fa-bars-staggered','route'=>'admin.questtype'],
+                    ['label'=>'Tanda Tangan','icon'=>'fa-signature','route'=>'admin.signatories.index'],
                     ['label'=>'Kata Terlarang','icon'=>'fa-ban','route'=>'admin.blocked-feedback-phrases.index'],
                 ],
+                'Apps Set' => [
+                    ['label'=>'Database','icon'=>'fa-database','route'=>'admin.database.index'],
+                    ['label'=>'Log Aplikasi','icon'=>'fa-file-lines','route'=>'admin.apps-set.log'],
+                ],
             ];
+            $appsSetUnlocked = app(\App\Services\AppsSetAccess::class)->unlocked(request());
         @endphp
         <nav class="modern-scroll flex-1 overflow-y-auto px-4 py-6">
             @foreach($sidebarSections as $section => $items)
@@ -58,9 +65,9 @@
                             @php
                                 $hasRoute = isset($item['route']) && Route::has($item['route']);
                                 $url = $hasRoute ? route($item['route']) : ($item['href'] ?? '#');
-                                $active = $hasRoute && request()->routeIs($item['route']);
+                                $active = $hasRoute && (request()->routeIs($item['route']) || ($item['route'] === 'admin.database.index' && request()->routeIs('admin.database.*')));
                             @endphp
-                            <a href="{{ $url }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition {{ $active ? 'bg-white/15 text-white shadow-sm ring-1 ring-white/10' : 'text-blue-50 hover:bg-white/10' }}">
+                            <a href="{{ $url }}" @if (!$appsSetUnlocked && in_array($item['route'] ?? '', ['admin.database.index', 'admin.apps-set.log'], true)) @click.prevent="appsSetTarget = '{{ $item['route'] === 'admin.database.index' ? 'database' : 'log' }}'; appsSetOpen = true; $nextTick(() => $refs.appsSetPassword.focus())" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition {{ $active ? 'bg-white/15 text-white shadow-sm ring-1 ring-white/10' : 'text-blue-50 hover:bg-white/10' }}">
                                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg {{ $active ? 'bg-white/15' : 'bg-white/10' }}"><i class="fa-solid {{ $item['icon'] }}"></i></span>
                                 <span>{{ $item['label'] }}</span>
                             </a>
@@ -93,6 +100,16 @@
             @include('layouts.partials.global-alerts')
             <div id="pageContent">@yield('content')</div>
         </main>
+    </div>
+</div>
+<div x-cloak x-show="appsSetOpen" @click.self="appsSetOpen = false; $refs.appsSetPassword.value = ''" @keydown.escape.window="appsSetOpen = false; if ($refs.appsSetPassword) $refs.appsSetPassword.value = ''" class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="appsSetDialogTitle" class="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl">
+        <form method="POST" action="{{ route('admin.apps-set.unlock.submit') }}">
+            @csrf<input type="hidden" name="apps_set_target" x-model="appsSetTarget">
+            <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4"><h2 id="appsSetDialogTitle" class="text-lg font-bold text-slate-900"><i class="fa-solid fa-lock mr-2 text-blue-600"></i>Buka Apps Set</h2><button type="button" @click="appsSetOpen = false; $refs.appsSetPassword.value = ''" aria-label="Tutup" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button></div>
+            <div class="space-y-3 p-6"><p class="text-sm text-slate-600">Masukkan password untuk mengakses Database dan Log Aplikasi.</p><label for="appsSetDialogPassword" class="block text-sm font-semibold text-slate-700">Password Apps Set</label><input id="appsSetDialogPassword" x-ref="appsSetPassword" name="apps_set_password" type="password" required maxlength="255" autocomplete="off" placeholder="Ketik password secara manual" onpaste="return false" oncopy="return false" oncut="return false" ondrop="return false" aria-describedby="appsSetDialogPasswordHint" class="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"><p id="appsSetDialogPasswordHint" class="text-xs text-slate-500">Ketik password secara manual; salin dan tempel tidak tersedia. Akses berlaku selama 15 menit pada sesi ini.</p></div>
+            <div class="flex justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4"><button type="button" @click="appsSetOpen = false; $refs.appsSetPassword.value = ''" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Batal</button><button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Buka</button></div>
+        </form>
     </div>
 </div>
 <script>

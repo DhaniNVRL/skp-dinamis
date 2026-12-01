@@ -15,6 +15,43 @@ use Throwable;
 
 class ActivityController extends Controller
 {
+    public function updateSurveyStatus(Request $request, Activity $activity)
+    {
+        $data = $request->validate(['survey_open' => ['required', 'boolean']]);
+        $activity->survey_open = (bool) $data['survey_open'];
+        $activity->save();
+        return redirect()->route('admin.activity')->with('success', $activity->survey_open
+            ? 'Survei untuk activity ini telah dibuka bagi responden.'
+            : 'Survei untuk activity ini telah ditutup bagi responden.');
+    }
+    public function operationalIndex()
+    {
+        $activities = Activity::query()
+            ->latest('created_at')
+            ->latest('id')
+            ->get();
+        $documentDates = \App\Models\OperationalDocument::query()
+            ->selectRaw('activity_id, MIN(start_date) as start_date, MAX(end_date) as end_date')
+            ->groupBy('activity_id')->get()->keyBy('activity_id');
+
+        return view('admin.operasional.index', compact('activities', 'documentDates'));
+    }
+
+    public function operationalDashboard(Activity $activity, \App\Services\OperationalSurveyorDirectory $directory)
+    {
+        $groups = $activity->groups()->orderBy('name')->get();
+        $units = \App\Models\Unit::query()
+            ->whereIn('group_id', $groups->pluck('id'))
+            ->with('group:id,name')
+            ->orderBy('name')
+            ->get();
+
+        $documents = \App\Models\OperationalDocument::with('signatory')->where('activity_id', $activity->id)->get()->keyBy('unit_id');
+        $signatories = \App\Models\Signatory::orderBy('name')->get();
+        $surveyorOptions = $directory->options();
+        return view('admin.operasional.dashboard', compact('activity', 'groups', 'units', 'documents', 'signatories', 'surveyorOptions'));
+    }
+
     public function index()
     {
         $activities = Activity::query()
@@ -37,17 +74,21 @@ class ActivityController extends Controller
             'name.*' => 'required|string|max:255',
             'description' => 'required|array|min:1',
             'description.*' => 'required|string',
+            'company_name' => 'nullable|array',
+            'company_name.*' => 'nullable|string|max:255',
         ]);
 
         $nameList = $request->input('name');
         $descriptionList = $request->input('description');
+        $companyNames = $request->input('company_name', []);
 
         try {
-            DB::transaction(function () use ($nameList, $descriptionList): void {
+            DB::transaction(function () use ($nameList, $descriptionList, $companyNames): void {
             for ($i = 0; $i < count($nameList); $i++) {
                 Activity::create([
                     'name' => $nameList[$i],
                     'description' => $descriptionList[$i],
+                    'company_name' => $companyNames[$i] ?? null,
                 ]);
             }
             });
@@ -66,6 +107,7 @@ class ActivityController extends Controller
         // Header
         $sheet->setCellValue('A1', 'name');
         $sheet->setCellValue('B1', 'description');
+        $sheet->setCellValue('C1', 'company_name');
 
         // Kosongkan baris kedua untuk input user nanti
         $sheet->setCellValue('A2', '');
@@ -99,10 +141,12 @@ class ActivityController extends Controller
                 $item = [
                     'name' => trim((string) $row[0]),
                     'description' => trim((string) ($row[1] ?? '')),
+                    'company_name' => trim((string) ($row[2] ?? '')) ?: null,
                 ];
                 $validator = Validator::make($item, [
                     'name' => ['required', 'string', 'max:255'],
                     'description' => ['required', 'string'],
+                    'company_name' => ['nullable', 'string', 'max:255'],
                 ]);
 
                 if ($validator->fails()) {
@@ -135,11 +179,7 @@ class ActivityController extends Controller
     {
         $activity = Activity::findOrFail($id);
 
-        if ($this->hasDependencies([$activity->id])) {
-            return back()->with('error', 'Activity tidak dapat dihapus karena masih digunakan.');
-        }
-
-        $activity->delete();
+        app(\App\Services\SurveyHierarchyDeletion::class)->activities([(int) $activity->id]);
         return redirect()
             ->route('admin.activity')
             ->with('success', 'Data berhasil dihapus.');
@@ -159,11 +199,7 @@ class ActivityController extends Controller
             'ids.*' => ['required', 'integer', 'distinct', 'exists:activities,id'],
         ]);
 
-        if ($this->hasDependencies($validated['ids'])) {
-            return back()->with('error', 'Sebagian activity masih digunakan dan tidak dapat dihapus.');
-        }
-
-        Activity::whereIn('id', $validated['ids'])->delete();
+        app(\App\Services\SurveyHierarchyDeletion::class)->activities($validated['ids']);
 
         return back()->with('successdelete', 'Data terpilih berhasil dihapus.');
     }
@@ -175,6 +211,7 @@ class ActivityController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'required|string',
+            'company_name' => 'nullable|string|max:255',
         ]);
 
         $activity->update($validated);
@@ -184,11 +221,4 @@ class ActivityController extends Controller
             ->with('success', 'Data berhasil diperbarui.');
     }
 
-    private function hasDependencies(array $ids): bool
-    {
-        return DB::table('groups')->whereIn('activity_id', $ids)->exists()
-            || DB::table('user_profiles')->whereIn('activity_id', $ids)->exists()
-            || DB::table('survey_sessions')->whereIn('activity_id', $ids)->exists()
-            || DB::table('complete_profiles')->whereIn('activity_id', $ids)->exists();
-    }
 }

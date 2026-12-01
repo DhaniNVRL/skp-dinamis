@@ -237,3 +237,134 @@
 </div>
 @endsection
 
+@if (auth()->user()?->hasRole('surveyor'))
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const widgets = new Map();
+    const activity = document.getElementById('activity_id');
+    const group = document.getElementById('group_id');
+
+    ['activity_id', 'group_id', 'unit_id'].forEach(function (id) {
+        const select = document.getElementById(id);
+        if (!select) return;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'relative';
+        const input = document.createElement('input');
+        input.id = 'profile-search-' + id;
+        input.type = 'search';
+        input.autocomplete = 'off';
+        input.placeholder = id === 'activity_id' ? 'Ketik atau pilih aktivitas' : id === 'group_id' ? 'Ketik atau pilih group' : 'Ketik atau pilih unit';
+        input.setAttribute('aria-label', input.placeholder);
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
+        input.required = select.required;
+        input.className = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-gray-100';
+        const list = document.createElement('div');
+        list.id = 'profile-options-' + id;
+        list.setAttribute('role', 'listbox');
+        list.className = 'absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg hidden';
+        input.setAttribute('aria-controls', list.id);
+        wrapper.append(input, list);
+        select.insertAdjacentElement('afterend', wrapper);
+        const label = document.querySelector('label[for="' + id + '"]');
+        if (label) label.htmlFor = input.id;
+        select.required = false;
+        select.classList.add('hidden');
+        let editing = false;
+        let activeIndex = -1;
+
+        function selectedText() {
+            return select.value ? (select.selectedOptions[0]?.textContent || '').trim() : '';
+        }
+        function validate() {
+            input.setCustomValidity(!input.disabled && (!select.value || input.value.trim() !== selectedText()) ? 'Pilih salah satu pilihan dari daftar.' : '');
+        }
+        function sync() {
+            input.disabled = select.disabled;
+            if (!editing || input.disabled || !select.value) {
+                input.value = selectedText();
+                editing = false;
+            }
+            validate();
+            if (!list.classList.contains('hidden')) render();
+        }
+        function close() {
+            list.classList.add('hidden');
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+            activeIndex = -1;
+        }
+        function choose(option) {
+            select.value = option.value;
+            editing = false;
+            input.value = option.textContent.trim();
+            validate();
+            close();
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        function render() {
+            list.replaceChildren();
+            const term = editing ? input.value.trim().toLocaleLowerCase() : '';
+            const options = Array.from(select.options).filter(option => option.value && !option.disabled && !option.hidden && option.textContent.trim().toLocaleLowerCase().includes(term));
+            options.forEach(function (option, index) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.id = list.id + '-' + index;
+                button.setAttribute('role', 'option');
+                button.setAttribute('aria-selected', option.value === select.value ? 'true' : 'false');
+                button.className = 'block w-full border-b border-slate-100 px-4 py-2 text-left text-sm text-slate-800 hover:bg-blue-50';
+                button.textContent = option.textContent.trim();
+                button.addEventListener('mousedown', function (event) { event.preventDefault(); });
+                button.addEventListener('click', function () { choose(option); });
+                list.appendChild(button);
+            });
+            if (!options.length) {
+                const empty = document.createElement('p');
+                empty.className = 'px-4 py-3 text-sm text-slate-500';
+                empty.textContent = 'Pilihan tidak ditemukan.';
+                list.appendChild(empty);
+            }
+            activeIndex = -1;
+        }
+        function open() {
+            if (input.disabled) return;
+            render();
+            list.classList.remove('hidden');
+            input.setAttribute('aria-expanded', 'true');
+        }
+        input.addEventListener('focus', open);
+        input.addEventListener('click', open);
+        input.addEventListener('input', function () { editing = true; validate(); open(); });
+        input.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') { close(); return; }
+            if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+            if (list.classList.contains('hidden')) { if (event.key !== 'Enter') { event.preventDefault(); open(); } return; }
+            const buttons = Array.from(list.querySelectorAll('button'));
+            if (event.key === 'Enter') { event.preventDefault(); if (activeIndex >= 0 && buttons[activeIndex]) buttons[activeIndex].click(); return; }
+            event.preventDefault();
+            if (!buttons.length) return;
+            activeIndex = event.key === 'ArrowDown' ? Math.min(activeIndex + 1, buttons.length - 1) : Math.max(activeIndex - 1, 0);
+            buttons.forEach(function (button, index) { button.classList.toggle('bg-blue-50', index === activeIndex); });
+            input.setAttribute('aria-activedescendant', buttons[activeIndex].id);
+            buttons[activeIndex].scrollIntoView({ block: 'nearest' });
+        });
+        document.addEventListener('click', function (event) { if (!wrapper.contains(event.target)) close(); });
+        select.addEventListener('change', function () { editing = false; sync(); });
+        new MutationObserver(sync).observe(select, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+        widgets.set(id, { sync });
+        sync();
+    });
+
+    if (activity) activity.addEventListener('change', function () {
+        setTimeout(function () { widgets.get('group_id')?.sync(); widgets.get('unit_id')?.sync(); }, 0);
+    });
+    if (group) group.addEventListener('change', function () {
+        setTimeout(function () { widgets.get('unit_id')?.sync(); }, 0);
+    });
+});
+</script>
+@endpush
+@endif
+

@@ -1,0 +1,1 @@
+<form method="POST" action="{{ route('admin.apps-set.lock') }}">@csrf<button type="submit" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-lock"></i>Kunci Apps Set</button></form>

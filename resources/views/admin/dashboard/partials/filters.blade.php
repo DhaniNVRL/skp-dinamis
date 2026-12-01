@@ -68,7 +68,8 @@
             </div>
 
             <div class="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-gray-100 pt-4">
-                <div>
+                <div class="flex flex-wrap items-end gap-3">
+                  <div>
                     <label for="perPageFilter" class="mb-1 block text-sm font-medium text-gray-700">Tampilkan data</label>
                     <select id="perPageFilter" name="per_page" onchange="this.form.requestSubmit()" class="h-10 min-w-36 rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-blue-500 focus:ring-blue-500">
                         @foreach ([10, 20, 50, 100] as $pageSize)
@@ -76,6 +77,19 @@
                         @endforeach
                         <option value="all" @selected(($filters['per_page'] ?? '20') === 'all')>Semua data</option>
                     </select>
+                  </div>
+                  <div>
+                    <label for="dataOrderFilter" class="mb-1 block text-sm font-medium text-gray-700">Terbaru/Terlama (tanggal submit)</label>
+                    <select id="dataOrderFilter" name="data_order" class="h-10 min-w-40 rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-blue-500 focus:ring-blue-500">
+                        <option value="" @selected(empty($filters['data_order']))>Default</option>
+                        <option value="newest" @selected(($filters['data_order'] ?? '') === 'newest')>Data terbaru</option>
+                        <option value="oldest" @selected(($filters['data_order'] ?? '') === 'oldest')>Data terlama</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="submitUntilFilter" class="mb-1 block text-sm font-medium text-gray-700">Tanggal akhir submit</label>
+                    <input id="submitUntilFilter" name="submit_until" type="date" value="{{ $filters['submit_until'] ?? '' }}" class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-blue-500 focus:ring-blue-500">
+                  </div>
                 </div>
 
                 <div class="flex flex-wrap justify-end gap-2">

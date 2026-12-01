@@ -79,11 +79,7 @@ class GroupController extends Controller
     public function destroy($id){
         $group = Group::findOrFail($id);
 
-        if ($this->hasDependencies([$group->id])) {
-            return back()->with('error', 'Group tidak dapat dihapus karena masih digunakan.');
-        }
-
-        $group->delete();
+        app(\App\Services\SurveyHierarchyDeletion::class)->groups([(int) $group->id]);
 
         return redirect()->back()->with('successdelete', 'Group berhasil dihapus.');
     }
@@ -103,11 +99,7 @@ class GroupController extends Controller
             'ids.*.exists' => 'Salah satu Group yang dipilih sudah tidak tersedia.',
         ]);
 
-        if ($this->hasDependencies($validated['ids'])) {
-            return back()->with('error', 'Sebagian group masih digunakan dan tidak dapat dihapus.');
-        }
-
-        Group::whereIn('id', $validated['ids'])->delete();
+        app(\App\Services\SurveyHierarchyDeletion::class)->groups($validated['ids']);
 
         return back()->with('successdelete', 'Group terpilih berhasil dihapus.');
     }
@@ -296,17 +288,6 @@ class GroupController extends Controller
             ->get();
 
         return response()->json($groups);
-    }
-
-    private function hasDependencies(array $ids): bool
-    {
-        return DB::table('units')->whereIn('group_id', $ids)->exists()
-            || DB::table('forms')->whereIn('group_id', $ids)->exists()
-            || DB::table('questions')->whereIn('group_id', $ids)->exists()
-            || DB::table('competitors')->whereIn('group_id', $ids)->exists()
-            || DB::table('descriptions')->whereIn('group_id', $ids)->exists()
-            || DB::table('user_profiles')->whereIn('group_id', $ids)->exists()
-            || DB::table('survey_sessions')->whereIn('group_id', $ids)->exists();
     }
 
 }

@@ -124,11 +124,7 @@ class UnitController extends Controller
     {
         $unit = Unit::findOrFail($id);
 
-        if ($this->hasDependencies([$unit->id])) {
-            return back()->with('error', 'Unit tidak dapat dihapus karena masih digunakan.');
-        }
-
-        $unit->delete();
+        app(\App\Services\SurveyHierarchyDeletion::class)->units([(int) $unit->id]);
         return redirect()
             ->back()
             ->with('successdelete', 'Unit berhasil dihapus.');
@@ -141,11 +137,7 @@ class UnitController extends Controller
             'ids.*' => ['required', 'integer', 'distinct', 'exists:units,id'],
         ]);
 
-        if ($this->hasDependencies($validated['ids'])) {
-            return back()->with('error', 'Sebagian unit masih digunakan dan tidak dapat dihapus.');
-        }
-
-        Unit::whereIn('id', $validated['ids'])->delete();
+        app(\App\Services\SurveyHierarchyDeletion::class)->units($validated['ids']);
 
         return redirect()
             ->back()
@@ -231,10 +223,4 @@ class UnitController extends Controller
         return response()->json($units);
     }
 
-    private function hasDependencies(array $ids): bool
-    {
-        return DB::table('subunits')->whereIn('unit_id', $ids)->exists()
-            || DB::table('user_profiles')->whereIn('unit_id', $ids)->exists()
-            || DB::table('survey_sessions')->whereIn('unit_id', $ids)->exists();
-    }
 }

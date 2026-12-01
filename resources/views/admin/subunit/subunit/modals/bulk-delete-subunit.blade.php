@@ -57,7 +57,7 @@
                 </div>
 
                 <p class="mt-4 text-sm text-gray-500">
-                    Mapping pertanyaan yang terhubung dengan Sub Unit tersebut juga akan dihapus.
+                    Mapping pertanyaan, jawaban terkait, dan draft pada form terkait akan dihapus permanen. Draft tersebut dapat memuat isian Sub Unit lain dalam form yang sama. Pertanyaan bersama tetap ada. Pastikan sudah ada backup.
                 </p>
             </div>
 

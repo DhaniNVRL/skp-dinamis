@@ -20,6 +20,7 @@
 
             <div class="p-6 text-sm text-gray-600">
                 Yakin ingin menghapus Activity <strong id="deleteUserName" class="text-gray-900"></strong>?
+                <p class="mt-3 rounded-lg bg-red-50 p-3 text-red-700">Group, Unit, Sub Unit, form, pertanyaan, dokumen, jawaban, draft, dan progres terkait akan dihapus permanen. Akun pengguna tetap ada; penugasannya dikosongkan. Pastikan sudah ada backup.</p>
             </div>
 
             <div class="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">

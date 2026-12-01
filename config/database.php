@@ -12,6 +12,9 @@ return [
 
     'default' => env('DB_CONNECTION', 'sqlite'),
 
+    // Optional absolute path to mysqldump or mariadb-dump for SQL backups.
+    'dump_binary' => env('DB_DUMP_BINARY'),
+
     // Database Connections
     // Below are all of the database connections defined for your application.
     // An example configuration is provided for each database system which

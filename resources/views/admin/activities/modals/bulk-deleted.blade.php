@@ -23,6 +23,7 @@
                     Yakin ingin menghapus <strong id="bulkDeleteCount">0</strong> Activity?
                 </p>
                 <ul id="bulkDeleteUserList" class="mt-3 max-h-48 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-gray-600"></ul>
+                <p class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">Seluruh Group, Unit, Sub Unit, form, pertanyaan, dokumen, jawaban, draft, dan progres terkait akan dihapus permanen. Akun pengguna tetap ada; penugasannya dikosongkan. Pastikan sudah ada backup.</p>
             </div>
 
             <div class="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">

@@ -10,6 +10,7 @@
             Apakah Anda yakin ingin menghapus data ini?
             <strong id="deleteGroupName"></strong> ?
         </p>
+        <p class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Unit, Sub Unit, form, pertanyaan, dokumen, jawaban, draft, dan progres terkait akan dihapus permanen. Akun tetap ada; Group dan Unit dikosongkan. Pastikan sudah ada backup.</p>
         <form
             id="deleteGroupForm"
             method="POST">
