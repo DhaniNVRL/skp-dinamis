@@ -75,7 +75,7 @@
                                 @endif
                             </td></tr>
                         @endif
-                        <tr x-cloak x-show="inputOpen"><td colspan="5" class="p-0"><div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @keydown.escape.window="inputOpen = false" @click.self="inputOpen = false"><div role="dialog" aria-modal="true" aria-labelledby="unit-modal-title-{{ $unit->id }}" class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl"><div class="flex justify-between gap-4"><h3 id="unit-modal-title-{{ $unit->id }}" class="text-lg font-bold">{{ $unitStatus === 'complete' ? 'Edit' : 'Input' }} Dokumen · {{ $unit->name }}</h3><button type="button" @click="inputOpen = false" aria-label="Tutup" class="text-slate-500"><i class="fa-solid fa-xmark"></i></button></div><form method="POST" action="{{ route('admin.operasional.documents.store', $activity) }}" class="mt-4 space-y-4" x-data="documentCompleteness()" x-init="$nextTick(() => check($el))" @input="check($el)" @change="check($el)" @surveyor-validity-changed="$nextTick(() => check($el))" @click="$nextTick(() => check($el))">@csrf<input type="hidden" name="records[0][unit_id]" value="{{ $unit->id }}">@if ($unitStatus === 'complete')<input type="hidden" name="records[0][revision]" value="1">@endif @include('admin.operasional.partials.document-fields', ['index' => 0, 'document' => $document])<p x-show="!ready" class="text-xs text-slate-500">Lengkapi semua data untuk menyimpan sebagai lengkap. Anda tetap dapat menyimpan draft jika nama Surveyor valid.</p><div class="flex flex-wrap justify-end gap-2"><button type="button" @click="inputOpen = false" class="rounded-lg border px-4 py-2 text-sm">Batal</button><button name="records[0][status]" value="draft" :disabled="!surveyorsValid" class="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500">Simpan Draft</button><button name="records[0][status]" value="complete" :disabled="!ready" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500">Simpan</button></div></form></div></div></td></tr>
+                        <tr x-cloak x-show="inputOpen"><td colspan="5" class="p-0"><div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @keydown.escape.window="inputOpen = false" @click.self="inputOpen = false"><div role="dialog" aria-modal="true" aria-labelledby="unit-modal-title-{{ $unit->id }}" class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl"><div class="flex justify-between gap-4"><h3 id="unit-modal-title-{{ $unit->id }}" class="text-lg font-bold">{{ $unitStatus === 'complete' ? 'Edit' : 'Input' }} Dokumen · {{ $unit->name }}</h3><button type="button" @click="inputOpen = false" aria-label="Tutup" class="text-slate-500"><i class="fa-solid fa-xmark"></i></button></div><form method="POST" action="{{ route('admin.operasional.documents.store', $activity) }}" class="mt-4 space-y-4" x-data="documentCompleteness({{ $unit->id }})" x-init="$nextTick(() => check($el))" @input="check($el)" @change="check($el)" @surveyor-validity-changed="$nextTick(() => check($el))" @click="$nextTick(() => check($el))">@csrf<input type="hidden" name="records[0][unit_id]" value="{{ $unit->id }}">@if ($unitStatus === 'complete')<input type="hidden" name="records[0][revision]" value="1">@endif @include('admin.operasional.partials.document-fields', ['index' => 0, 'document' => $document])<p x-show="!ready && !scheduleConflict" class="text-xs text-slate-500">Lengkapi semua data untuk menyimpan sebagai lengkap. Anda tetap dapat menyimpan draft jika nama Surveyor valid.</p><div class="flex flex-wrap justify-end gap-2"><button type="button" @click="inputOpen = false" class="rounded-lg border px-4 py-2 text-sm">Batal</button><button x-cloak x-show="!scheduleConflict" name="records[0][status]" value="draft" :disabled="!surveyorsValid" class="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500">Simpan Draft</button><button x-cloak x-show="!scheduleConflict" name="records[0][status]" value="complete" :disabled="!ready" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500">Simpan</button></div></form></div></div></td></tr>
                         </tbody>
                     @endforeach
                     <tbody><tr x-cloak x-show="!units.some(unit => (!group || unit.group === group) && (!status || unit.status === status || (status === 'draft' && unit.status === 'draft_revision')) && unit.name.includes(search.trim().toLocaleLowerCase()))"><td colspan="5" class="px-4 py-12 text-center text-slate-500">Tidak ada unit yang sesuai.</td></tr></tbody>
@@ -104,18 +104,32 @@ try {
     // Penyimpanan sementara dapat tidak tersedia pada pengaturan browser tertentu.
 }
 @endif
-function documentCompleteness() {
+const operationalSchedules = @js($schedules);
+const operationalSurveyorIds = @js($surveyorNameIds);
+const operationalActivityId = @js((int) $activity->id);
+function documentCompleteness(unitId) {
     return {
         ready: false,
         surveyorsValid: true,
+        scheduleConflict: '',
         check(form) {
             const value = field => (form.elements.namedItem('records[0][' + field + ']')?.value || '').trim();
             const hasItem = field => Array.from(form.querySelectorAll('[name="records[0][' + field + '][]"]')).some(input => input.value.trim() !== '');
             const start = value('start_date');
             const end = value('end_date');
-            this.surveyorsValid = Array.from(form.querySelectorAll('[name="records[0][surveyors][]"]')).every(input => input.validity.valid);
+            const surveyorInputs = Array.from(form.querySelectorAll('[name="records[0][surveyors][]"]'));
+            this.surveyorsValid = surveyorInputs.every(input => input.validity.valid);
+            const names = surveyorInputs.map(input => input.value.trim().toLocaleLowerCase()).filter(Boolean);
+            const ids = names.map(name => operationalSurveyorIds[name]).filter(id => id != null).map(String);
+            const conflict = start && end && end >= start && names.length ? operationalSchedules.find(schedule => {
+                if (schedule.activityId === operationalActivityId && schedule.unitId === Number(unitId)) return false;
+                if (start > schedule.end || end < schedule.start) return false;
+                return names.some(name => schedule.names.includes(name)) || ids.some(id => schedule.ids.map(String).includes(id));
+            }) : null;
+            const formatDate = date => date.split('-').reverse().join('-');
+            this.scheduleConflict = conflict ? `Jadwal surveyor bentrok dengan ${conflict.activity}, unit ${conflict.unit} (${formatDate(conflict.start)} s.d. ${formatDate(conflict.end)}). Pilih surveyor atau tanggal lain.` : '';
             this.ready = this.surveyorsValid && ['letter_number', 'signatory_id', 'signature_type', 'signatory_position'].every(field => value(field))
-                && hasItem('surveyors') && hasItem('locations') && !!start && !!end && end >= start;
+                && hasItem('surveyors') && hasItem('locations') && !!start && !!end && end >= start && !this.scheduleConflict;
         },
     };
 }

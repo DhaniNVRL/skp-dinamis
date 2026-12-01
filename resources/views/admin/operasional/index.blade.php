@@ -17,7 +17,6 @@
             <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><i class="fa-solid fa-clipboard-list text-xl"></i></span>
             <div>
                 <h1 class="text-2xl font-bold text-slate-900">Operasional</h1>
-                <p class="mt-1 text-sm text-slate-500">Kelola penjadwalan surveyor serta kebutuhan administrasi dan dokumen.</p>
             </div>
         </div>
     </section>
@@ -34,10 +33,15 @@
 
         <div id="panel-jadwal" role="tabpanel" aria-labelledby="tab-jadwal" x-show="tab === 'jadwal'" class="p-6" x-data="operationalCalendar()">
             <div class="flex flex-wrap items-start justify-between gap-4">
-                <div>
+                <div class="flex flex-wrap items-center gap-3">
                     <h2 class="text-lg font-bold text-slate-900">Kalender</h2>
+                    <label for="calendarDisplay" class="sr-only">Tampilan pada kalender</label>
+                    <select id="calendarDisplay" x-model="displayMode" @change="saveDisplayMode()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                        <option value="activity">Tampilkan Kegiatan</option>
+                        <option value="surveyor">Tampilkan Nama Surveyor</option>
+                    </select>
                 </div>
-                <span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">Tampilan contoh · Belum terhubung ke data</span>
+                <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Data kegiatan dari dokumen lengkap</span>
             </div>
 
             <div class="mt-6 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
@@ -66,7 +70,12 @@
                                     <div class="min-h-[105px] border-b border-r border-slate-100" :class="date ? 'bg-white' : 'bg-slate-50'"><template x-if="date">
                                         <button type="button" @click="selected = date" :aria-label="formatDate(date)" :aria-pressed="selected === date" class="h-full min-h-[105px] w-full p-2 text-left align-top transition" :class="index % 7 === 0 || index % 7 === 6 ? (selected === date ? 'bg-red-100 hover:bg-red-50 ring-2 ring-inset ring-red-400' : 'bg-red-50 hover:bg-red-100') : (selected === date ? 'bg-blue-50 hover:bg-blue-100 ring-2 ring-inset ring-blue-400' : 'bg-white hover:bg-blue-50')">
                                             <span class="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold" :class="date === today ? 'bg-blue-600 text-white' : (index % 7 === 0 || index % 7 === 6 ? 'text-red-600' : 'text-slate-700')" x-text="Number(date.slice(-2))"></span>
-                                            <template x-for="event in eventsFor(date)" :key="event.name"><span class="mt-1 block truncate rounded bg-blue-100 px-1.5 py-1 text-xs font-medium text-blue-800" x-text="event.name"></span></template>
+                                            <template x-for="event in eventsFor(date)" :key="event.id">
+                                                <span class="block">
+                                                    <template x-if="displayMode === 'activity'"><span class="mt-1 block truncate rounded bg-blue-100 px-1.5 py-1 text-xs font-medium text-blue-800" :title="event.name" x-text="event.name"></span></template>
+                                                    <template x-if="displayMode === 'surveyor'"><span class="block"><template x-for="(person, personIndex) in event.person" :key="personIndex"><span class="mt-1 block truncate rounded bg-blue-100 px-1.5 py-1 text-xs font-medium text-blue-800" :title="person" x-text="person"></span></template><span x-show="event.person.length === 0" class="mt-1 block rounded bg-slate-100 px-1.5 py-1 text-xs text-slate-600">Surveyor belum tersedia</span></span></template>
+                                                </span>
+                                            </template>
                                         </button>
                                     </template></div>
                                 </template>
@@ -80,14 +89,17 @@
                     <h3 class="mt-2 text-lg font-bold text-slate-900" x-text="formatDate(selected)"></h3>
                     <p class="mt-1 text-sm text-slate-500" x-text="eventsFor(selected).length + ' kegiatan'"></p>
                     <div class="mt-5 space-y-3">
-                        <template x-for="event in eventsFor(selected)" :key="event.name">
+                        <template x-for="event in eventsFor(selected)" :key="event.id">
                             <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                                 <p class="font-semibold text-slate-900" x-text="event.name"></p>
-                                <p class="mt-3 text-sm text-slate-600"><i class="fa-regular fa-user mr-2 text-blue-500"></i><span x-text="event.person"></span></p>
-                                <p class="mt-2 text-sm text-slate-600"><i class="fa-solid fa-location-dot mr-2 text-blue-500"></i><span x-text="event.location"></span></p>
+                                <p class="mt-2 text-sm font-medium text-slate-700" x-text="event.unit"></p>
+                                <p x-show="event.group" class="mt-1 text-xs text-slate-500" x-text="event.group"></p>
+                                <p class="mt-3 text-sm text-slate-600"><i class="fa-regular fa-calendar mr-2 text-blue-500"></i><span x-text="formatDate(event.start) + (event.start === event.end ? '' : ' s.d. ' + formatDate(event.end))"></span></p>
+                                <div class="mt-2 flex items-start gap-2 text-sm text-slate-600"><i class="fa-regular fa-user mt-1 text-blue-500"></i><div><template x-for="(person, index) in event.person" :key="index"><p x-text="person"></p></template><span x-show="event.person.length === 0">-</span></div></div>
+                                <div class="mt-2 flex items-start gap-2 text-sm text-slate-600"><i class="fa-solid fa-location-dot mt-1 text-blue-500"></i><div><template x-for="(location, index) in event.location" :key="index"><p x-text="location"></p></template><span x-show="event.location.length === 0">-</span></div></div>
                             </article>
                         </template>
-                        <p x-show="eventsFor(selected).length === 0" class="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-500">Tidak ada kegiatan contoh pada tanggal ini.</p>
+                        <p x-show="eventsFor(selected).length === 0" class="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-500">Tidak ada kegiatan pada tanggal ini.</p>
                     </div>
                 </aside>
             </div>
@@ -135,22 +147,28 @@
 function operationalCalendar() {
     const now = new Date();
     const key = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-    const dateAt = day => key(new Date(now.getFullYear(), now.getMonth(), day));
     return {
-        year: now.getFullYear(), month: now.getMonth(), today: key(now), selected: key(now),
+        year: now.getFullYear(), month: now.getMonth(), today: key(now), selected: key(now), displayMode: 'activity',
         months: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
-        examples: [
-            { date: dateAt(5), name: 'Survei pelanggan', person: 'Surveyor A (contoh)', location: 'Jakarta (contoh)' },
-            { date: dateAt(12), name: 'Kunjungan unit', person: 'Surveyor B (contoh)', location: 'Bandung (contoh)' },
-            { date: dateAt(20), name: 'Koordinasi survei', person: 'Surveyor A dan B (contoh)', location: 'Kantor unit (contoh)' },
-        ],
+        events: @js($calendarEvents),
+        displayStorageKey: @js('operational-calendar-display-v1-'.auth()->id()),
+        init() {
+            try {
+                const saved = localStorage.getItem(this.displayStorageKey);
+                if (['activity', 'surveyor'].includes(saved)) this.displayMode = saved;
+            } catch (error) { /* Penyimpanan browser dapat dinonaktifkan. */ }
+        },
+        saveDisplayMode() {
+            try { localStorage.setItem(this.displayStorageKey, this.displayMode); }
+            catch (error) { /* Kalender tetap dapat digunakan tanpa penyimpanan. */ }
+        },
         get monthLabel() { return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(this.year, this.month, 1)); },
         get calendarDays() {
             const start = new Date(this.year, this.month, 1).getDay();
             const count = new Date(this.year, this.month + 1, 0).getDate();
             return [...Array(start).fill(null), ...Array.from({ length: count }, (_, i) => key(new Date(this.year, this.month, i + 1)))];
         },
-        eventsFor(date) { return this.examples.filter(event => event.date === date); },
+        eventsFor(date) { return this.events.filter(event => event.start <= date && date <= event.end); },
         formatDate(date) { const [year, month, day] = date.split('-').map(Number); return new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(year, month - 1, day)); },
         selectMonth() { this.selected = key(new Date(this.year, this.month, 1)); },
         selectYear(value) { const year = Number(value); if (Number.isInteger(year) && year >= 1900 && year <= 9999) { this.year = year; this.selectMonth(); } },

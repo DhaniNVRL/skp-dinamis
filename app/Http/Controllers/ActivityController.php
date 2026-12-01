@@ -34,7 +34,28 @@ class ActivityController extends Controller
             ->selectRaw('activity_id, MIN(start_date) as start_date, MAX(end_date) as end_date')
             ->groupBy('activity_id')->get()->keyBy('activity_id');
 
-        return view('admin.operasional.index', compact('activities', 'documentDates'));
+        $calendarEvents = \App\Models\OperationalDocument::query()
+            ->select(['id', 'activity_id', 'unit_id', 'surveyors', 'locations', 'start_date', 'end_date'])
+            ->where('status', 'complete')
+            ->whereNotNull('start_date')->whereNotNull('end_date')
+            ->whereColumn('end_date', '>=', 'start_date')
+            ->with(['activity:id,name', 'unit:id,name,group_id', 'unit.group:id,name'])
+            ->orderBy('start_date')->orderBy('id')
+            ->get()
+            ->filter(fn ($document) => $document->activity && $document->unit)
+            ->map(fn ($document) => [
+                'id' => $document->id,
+                'name' => $document->activity->name,
+                'unit' => $document->unit->name,
+                'group' => $document->unit->group?->name,
+                'start' => $document->start_date->format('Y-m-d'),
+                'end' => $document->end_date->format('Y-m-d'),
+                'person' => collect(preg_split('/\R/u', $document->surveyors ?? ''))->map(fn ($value) => trim($value))->filter()->values()->all(),
+                'location' => collect(preg_split('/\R/u', $document->locations ?? ''))->map(fn ($value) => trim($value))->filter()->values()->all(),
+                'url' => route('admin.operasional.dashboard', $document->activity_id),
+            ])->values();
+
+        return view('admin.operasional.index', compact('activities', 'documentDates', 'calendarEvents'));
     }
 
     public function operationalDashboard(Activity $activity, \App\Services\OperationalSurveyorDirectory $directory)
@@ -49,7 +70,25 @@ class ActivityController extends Controller
         $documents = \App\Models\OperationalDocument::with('signatory')->where('activity_id', $activity->id)->get()->keyBy('unit_id');
         $signatories = \App\Models\Signatory::orderBy('name')->get();
         $surveyorOptions = $directory->options();
-        return view('admin.operasional.dashboard', compact('activity', 'groups', 'units', 'documents', 'signatories', 'surveyorOptions'));
+        $surveyorNameIds = $directory->uniqueIdsByName();
+        $schedules = \App\Models\OperationalDocument::query()
+            ->whereNotNull('start_date')->whereNotNull('end_date')
+            ->with(['assignedSurveyors:id', 'activity:id,name', 'unit:id,name'])
+            ->get(['id', 'activity_id', 'unit_id', 'surveyors', 'start_date', 'end_date'])
+            ->map(function ($document) use ($surveyorNameIds) {
+                $names = collect(preg_split('/\R/u', $document->surveyors ?? ''))->map(fn ($name) => mb_strtolower(trim($name)))->filter()->values();
+                return [
+                    'activityId' => (int) $document->activity_id,
+                    'unitId' => (int) $document->unit_id,
+                    'activity' => $document->activity?->name ?? '-',
+                    'unit' => $document->unit?->name ?? '-',
+                    'start' => $document->start_date->format('Y-m-d'),
+                    'end' => $document->end_date->format('Y-m-d'),
+                    'names' => $names->all(),
+                    'ids' => $document->assignedSurveyors->pluck('id')->merge($names->map(fn ($name) => $surveyorNameIds[$name] ?? null)->filter())->unique()->values()->all(),
+                ];
+            })->values();
+        return view('admin.operasional.dashboard', compact('activity', 'groups', 'units', 'documents', 'signatories', 'surveyorOptions', 'surveyorNameIds', 'schedules'));
     }
 
     public function index()

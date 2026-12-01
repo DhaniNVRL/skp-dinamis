@@ -145,6 +145,7 @@ class OperationalDocumentController extends Controller
 
         foreach ($data['records'] as $i => &$record) {
             $assignedIds = [];
+            $enteredNames = [];
             $previousNames = preg_split('/\R/u', $existingSurveyors->get($record['unit_id'])?->surveyors ?? '') ?: [];
             $previousNames = array_map('trim', $previousNames);
             foreach ($record['surveyors'] ?? [] as $name) {
@@ -153,7 +154,15 @@ class OperationalDocumentController extends Controller
                     throw ValidationException::withMessages(["records.$i.surveyors" => 'Nama Surveyor Tidak Ditemukan']);
                 }
                 if ($name !== '') {
+                    $nameKey = mb_strtolower($name);
+                    if (isset($enteredNames[$nameKey])) {
+                        throw ValidationException::withMessages(["records.$i.surveyors" => 'Surveyor yang sama tidak boleh dipilih lebih dari satu kali pada unit ini.']);
+                    }
+                    $enteredNames[$nameKey] = true;
                     $id = $surveyorIds[mb_strtolower($name)] ?? null;
+                    if ($id && isset($assignedIds[$id])) {
+                        throw ValidationException::withMessages(["records.$i.surveyors" => 'Surveyor yang sama tidak boleh dipilih lebih dari satu kali pada unit ini.']);
+                    }
                     if ($id) $assignedIds[$id] = true;
                     elseif (!in_array($name, $previousNames, true)) {
                         throw ValidationException::withMessages(["records.$i.surveyors" => 'Nama surveyor tidak dapat dipastikan karena sama dengan akun lain. Gunakan username yang unik.']);
@@ -165,6 +174,9 @@ class OperationalDocumentController extends Controller
                 if (mb_strlen($record[$field]) > 10000) {
                     throw ValidationException::withMessages(["records.$i.$field" => 'Jumlah karakter melebihi batas.']);
                 }
+            }
+            foreach (['start_date', 'end_date'] as $field) {
+                if (! empty($record[$field])) $record[$field] = \Carbon\Carbon::parse($record[$field])->format('Y-m-d');
             }
             if (! empty($record['start_date']) && ! empty($record['end_date']) && $record['end_date'] < $record['start_date']) {
                 throw ValidationException::withMessages(["records.$i.end_date" => 'Tanggal akhir tidak boleh sebelum tanggal mulai.']);
@@ -180,7 +192,43 @@ class OperationalDocumentController extends Controller
         }
         unset($record);
 
-        DB::transaction(function () use ($data, $activity): void {
+        DB::transaction(function () use ($data, $activity, $surveyorIds): void {
+            // Serialize changes for the same surveyor when the users table supports row locks.
+            $ids = collect($data['records'])->flatMap(fn ($record) => $record['_assigned_surveyor_ids'])->unique()->sort()->values();
+            if ($ids->isNotEmpty()) \App\Models\User::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+
+            $scheduled = [];
+            foreach ($data['records'] as $index => $record) {
+                if (empty($record['start_date']) || empty($record['end_date'])) continue;
+                $names = collect(preg_split('/\R/u', $record['surveyors'] ?? ''))->map(fn ($name) => mb_strtolower(trim($name)))->filter()->values()->all();
+                $assigned = $record['_assigned_surveyor_ids'];
+                foreach ($scheduled as $previous) {
+                    if ($record['start_date'] <= $previous['end'] && $record['end_date'] >= $previous['start']
+                        && (array_intersect($assigned, $previous['ids']) || array_intersect($names, $previous['names']))) {
+                        throw ValidationException::withMessages(["records.$index.surveyors" => 'Jadwal surveyor bentrok dengan baris lain. Pilih surveyor atau tanggal yang berbeda.']);
+                    }
+                }
+                $scheduled[] = ['start' => $record['start_date'], 'end' => $record['end_date'], 'ids' => $assigned, 'names' => $names];
+
+                $conflicts = OperationalDocument::query()
+                    ->whereNotNull('start_date')->whereNotNull('end_date')
+                    ->where('start_date', '<', \Carbon\Carbon::parse($record['end_date'])->addDay()->format('Y-m-d'))
+                    ->where('end_date', '>=', $record['start_date'])
+                    ->where(function ($query) use ($activity, $data) {
+                        $query->where('activity_id', '!=', $activity->id)
+                            ->orWhereNotIn('unit_id', collect($data['records'])->pluck('unit_id')->all());
+                    })->with(['assignedSurveyors:id', 'activity:id,name', 'unit:id,name'])->get();
+                foreach ($conflicts as $conflict) {
+                    $conflictNames = collect(preg_split('/\R/u', $conflict->surveyors ?? ''))->map(fn ($name) => mb_strtolower(trim($name)))->filter()->values();
+                    $conflictIds = $conflict->assignedSurveyors->pluck('id')->merge($conflictNames->map(fn ($name) => $surveyorIds[$name] ?? null)->filter())->all();
+                    if (array_intersect($assigned, $conflictIds) || array_intersect($names, $conflictNames->all())) {
+                        $unitName = $conflict->unit?->name ?? '-';
+                        $activityName = $conflict->activity?->name ?? '-';
+                        $period = $conflict->start_date->format('d-m-Y').' s.d. '.$conflict->end_date->format('d-m-Y');
+                        throw ValidationException::withMessages(["records.$index.surveyors" => "Jadwal surveyor bentrok dengan $activityName, unit $unitName ($period). Pilih surveyor atau tanggal lain."]);
+                    }
+                }
+            }
             foreach ($data['records'] as $record) {
                 $assignedIds = $record['_assigned_surveyor_ids'];
                 unset($record['_assigned_surveyor_ids']);
